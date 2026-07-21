@@ -8,11 +8,11 @@ GPS 기반의 실시간 LoRa 통신망과 연동하여 **대원들의 위치를 
 
 ## 2. 주요 구성 파일 (System Architecture)
 
-* **`gps.html`**: Leaflet.js 기반의 메인 GIS 모니터링 지도 UI (Glassmorphic 디자인 적용)
+* **`index.html`**: Leaflet.js 기반의 메인 GIS 모니터링 지도 UI (Glassmorphic 디자인 적용)
 * **`lora_tracker.js`**: WebSocket 및 WebSerial 통신, 노드 위치 갱신, 마커/경로 표출 로직
 * **`meshtastic_bridge.py`**: USB 시리얼로 연결된 Meshtastic LoRa 장비 데이터 수신 및 백그라운드 WebSocket 데몬 (`ws://localhost:8765`)
 * **`setup_env.bat`**: 파이썬 실행 환경 감지 및 필수 모듈(`meshtastic`, `pyserial`, `websockets`) 자동 설치 런처
-* **`run.bat`**: 백그라운드 통신 데몬 및 App 모드 웹 브라우저(`http://localhost:8000/gps.html`) 원클릭 구동 런처
+* **`run.bat`**: 백그라운드 통신 데몬 및 App 모드 웹 브라우저(`http://localhost:8000/index.html`) 원클릭 구동 런처
 
 ---
 

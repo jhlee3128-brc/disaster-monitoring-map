@@ -20,15 +20,15 @@ rem 3. Launch browser Map in App Mode
 echo [INFO] Launching tracking map browser (App Mode)...
 reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe" >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
-    start msedge --app="http://localhost:8000/gps.html"
+    start msedge --app="http://localhost:8000/index.html"
     goto :browser_launched
 )
 reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe" >nul 2>&1
 if %ERRORLEVEL% EQU 0 (
-    start chrome --app="http://localhost:8000/gps.html"
+    start chrome --app="http://localhost:8000/index.html"
     goto :browser_launched
 )
-start "" "http://localhost:8000/gps.html"
+start "" "http://localhost:8000/index.html"
 :browser_launched
 
 echo [INFO] Launcher finished. Closing...
