@@ -452,13 +452,13 @@
                                     const latVal = rawLat / 10000000.0;
                                     const lonVal = rawLon / 10000000.0;
 
-                                    const mockData = {
+                                    const parsedNodeData = {
                                         id: nodeId,
                                         lat: latVal,
                                         lon: lonVal,
                                         isLocal: !isRemote
                                     };
-                                    handleNodeData(mockData);
+                                    handleNodeData(parsedNodeData);
                                 }
                                 continue;
                             }
@@ -480,14 +480,14 @@
                                     const lonVal = parseNmeaCoordinate(rawLonStr, ew === 'W');
 
                                     if (latVal !== null && lonVal !== null) {
-                                        const mockData = {
+                                        const parsedNodeData = {
                                             id: name,
                                             name: name,
                                             lat: latVal,
                                             lon: lonVal,
                                             isLocal: false
                                         };
-                                        handleNodeData(mockData);
+                                        handleNodeData(parsedNodeData);
                                     }
                                 }
                                 continue;
