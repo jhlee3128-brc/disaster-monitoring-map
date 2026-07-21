@@ -1,0 +1,14 @@
+# Python bytecode & cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Local runtime logs & scratch debug files
+scratch/
+*.log
+
+# OS & Editor generated files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
