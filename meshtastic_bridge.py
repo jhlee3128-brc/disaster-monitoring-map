@@ -117,6 +117,24 @@ def broadcast_nodes_state():
     if loop:
         loop.create_task(send_to_all())
 
+def broadcast_hardware_status(is_connected):
+    """
+    Broadcasts hardware connection status to all connected websocket clients.
+    """
+    if not connected_clients:
+        return
+    
+    payload = json.dumps({"type": "status", "hardware_connected": is_connected})
+    
+    async def send_to_all():
+        await asyncio.gather(
+            *[client.send(payload) for client in connected_clients],
+            return_exceptions=True
+        )
+
+    if loop:
+        loop.create_task(send_to_all())
+
 def extract_and_update_node_data(node_info, clean_id):
     """
     Updates the global nodes_db from a dictionary of node details.
@@ -333,6 +351,7 @@ class MeshtasticBridge:
                 extract_and_update_node_data(node_info, clean_id)
                 
         broadcast_nodes_state()
+        broadcast_hardware_status(True)
 
     def handle_lost(self):
         """
@@ -346,6 +365,7 @@ class MeshtasticBridge:
                 logger.error(f"Error while closing interface: {e}")
             self.interface = None
         broadcast_nodes_state()
+        broadcast_hardware_status(False)
 
     async def reconnect_loop(self):
         """
@@ -425,8 +445,8 @@ async def main():
 
     async def auto_shutdown_timer():
         try:
-            logger.info("No clients connected. Initiating 30 seconds shutdown countdown...")
-            await asyncio.sleep(30)
+            logger.info("No clients connected. Initiating 5 seconds shutdown countdown...")
+            await asyncio.sleep(5)
             logger.info("Shutdown countdown expired. Terminating services...")
             shutdown_event.set()
         except asyncio.CancelledError:
@@ -444,6 +464,10 @@ async def main():
         reset_shutdown_timer()  # 클라이언트가 왔으므로 타이머 취소
         connected_clients.add(websocket)
         try:
+            # Send hardware status first
+            status_msg = {"type": "status", "hardware_connected": bridge.interface is not None}
+            await websocket.send(json.dumps(status_msg))
+            
             # Send current database immediately to the newly connected client
             current_state = [serialize_node(n) for n in nodes_db.values()]
             await websocket.send(json.dumps(current_state))

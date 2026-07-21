@@ -101,25 +101,10 @@
         if (typeof map !== 'undefined' && map && typeof map.addLayer === 'function') {
             leafletMap = map;
             buildUI();
-            loadManualNodes();
             connectWs();
             addLog("[System] Leaflet Map instance captured successfully.");
         } else {
             setTimeout(init, 200);
-        }
-    }
-
-    function loadManualNodes() {
-        for (const id in nodeSettings) {
-            const settings = nodeSettings[id];
-            if (settings.manualLat !== undefined && settings.manualLng !== undefined && settings.manualLat !== null && settings.manualLng !== null) {
-                handleNodeData({
-                    id: id,
-                    name: settings.displayName || id,
-                    lat: parseFloat(settings.manualLat),
-                    lng: parseFloat(settings.manualLng)
-                });
-            }
         }
     }
 
@@ -141,7 +126,7 @@
         // 2. 단독 플로팅 토글 버튼 (위성 지도 버튼 등과 동일한 스타일)
         const toggleBtn = document.createElement('div');
         toggleBtn.className = 'panel-toggle';
-        toggleBtn.innerHTML = '&#x1F4E1; LoRa 통제소';
+        toggleBtn.innerHTML = '&#x1F4E1; LoRa Monitor';
         toggleBtn.style.backgroundColor = '#2c3e50'; // 세련된 다크 네이비
         toggleBtn.style.color = '#fff';
         toggleBtn.style.padding = '0 15px';
@@ -327,6 +312,35 @@
                 addLog(event.data);
                 try {
                     const data = JSON.parse(event.data);
+                    if (data && data.type === 'status') {
+                        if (data.hardware_connected === false) {
+                            // Hardware disconnected: Clear map and UI
+                            for (const id in nodes) {
+                                if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
+                                if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
+                                delete nodes[id];
+                            }
+                            if (nodesListDiv) {
+                                nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 COM 포트 미연결 (로라 장비 없음)</div>';
+                            }
+                            // Clean up nodeCards mapping too
+                            for (let key in nodeCards) {
+                                delete nodeCards[key];
+                            }
+                        } else {
+                            // Hardware connected: clear the alert if there is one
+                            if (nodesListDiv && nodesListDiv.innerHTML.includes('COM 포트 미연결')) {
+                                nodesListDiv.innerHTML = '';
+                            }
+                        }
+                        return;
+                    }
+
+                    // Hardware connected: clear the alert if there is one
+                    if (nodesListDiv && nodesListDiv.innerHTML.includes('COM 포트 미연결')) {
+                        nodesListDiv.innerHTML = '';
+                    }
+
                     if (Array.isArray(data)) {
                         data.forEach(node => handleNodeData(node));
                     } else if (data && typeof data === 'object') {
