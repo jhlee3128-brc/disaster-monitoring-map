@@ -815,6 +815,9 @@
 
         // 상황도 도구 선택 시 UI 동적 변경
         function setSitMode(mode) {
+            if (sitMode !== mode) {
+                sitProps.text = ''; // 도구 전환 시 텍스트 리셋
+            }
             sitMode = mode;
             sitPoints = [];
             if (sitTempShape) {
@@ -1261,24 +1264,29 @@
 
             const startPt = map.project(def.start, 18);
             const endPt = map.project(def.end, 18);
-            const minX = Math.min(startPt.x, endPt.x);
-            const maxX = Math.max(startPt.x, endPt.x);
-            const minY = Math.min(startPt.y, endPt.y);
-            const maxY = Math.max(startPt.y, endPt.y);
+            const sx = startPt.x;
+            const sy = startPt.y;
+            const ex = endPt.x;
+            const ey = endPt.y;
             
-            const cx = (minX + maxX) / 2;
-            const cy = (minY + maxY) / 2;
+            let wX = 0.5, wY = 0.5;
+            if (shape.sitData.props.shapeType === 'triangle') {
+                wY = 2/3; // Centroid for triangle
+            }
             
+            const rotCx = sx + wX * (ex - sx);
+            const rotCy = sy + wY * (ey - sy);
+
             const corners = [
-                { x: minX, y: minY, opp: [maxX, maxY] }, // NW
-                { x: maxX, y: minY, opp: [minX, maxY] }, // NE
-                { x: maxX, y: maxY, opp: [minX, minY] }, // SE
-                { x: minX, y: maxY, opp: [maxX, minY] }  // SW
+                { x: sx, y: sy, opp: [ex, ey], isSx: true, isSy: true }, // NW equivalent
+                { x: ex, y: sy, opp: [sx, ey], isSx: false, isSy: true }, // NE equivalent
+                { x: ex, y: ey, opp: [sx, sy], isSx: false, isSy: false }, // SE equivalent
+                { x: sx, y: ey, opp: [ex, sy], isSx: true, isSy: false }  // SW equivalent
             ];
 
             corners.forEach(c => {
-                const nx = cx + (c.x - cx) * cos - (c.y - cy) * sin;
-                const ny = cy + (c.x - cx) * sin + (c.y - cy) * cos;
+                const nx = rotCx + (c.x - rotCx) * cos - (c.y - rotCy) * sin;
+                const ny = rotCy + (c.x - rotCx) * sin + (c.y - rotCy) * cos;
                 const ll = map.unproject(L.point(nx, ny), 18);
                 
                 const handle = L.marker(ll, {
@@ -1296,22 +1304,42 @@
                 handle.on('drag', function(e) {
                     const dragPt = map.project(e.latlng, 18);
                     
-                    const oppCx = cx + (c.opp[0] - cx) * cos - (c.opp[1] - cy) * sin;
-                    const oppCy = cy + (c.opp[0] - cx) * sin + (c.opp[1] - cy) * cos;
+                    const oppCx = rotCx + (c.opp[0] - rotCx) * cos - (c.opp[1] - rotCy) * sin;
+                    const oppCy = rotCy + (c.opp[0] - rotCx) * sin + (c.opp[1] - rotCy) * cos;
                     
-                    const ncx = (dragPt.x + oppCx) / 2;
-                    const ncy = (dragPt.y + oppCy) / 2;
+                    const D_rotX = dragPt.x - oppCx;
+                    const D_rotY = dragPt.y - oppCy;
                     
-                    const ux = ncx + (dragPt.x - ncx) * Math.cos(-rad) - (dragPt.y - ncy) * Math.sin(-rad);
-                    const uy = ncy + (dragPt.x - ncx) * Math.sin(-rad) + (dragPt.y - ncy) * Math.cos(-rad);
+                    const Dx = D_rotX * Math.cos(-rad) - D_rotY * Math.sin(-rad);
+                    const Dy = D_rotX * Math.sin(-rad) + D_rotY * Math.cos(-rad);
                     
-                    const ox = ncx + (oppCx - ncx) * Math.cos(-rad) - (oppCy - ncy) * Math.sin(-rad);
-                    const oy = ncy + (oppCx - ncx) * Math.sin(-rad) + (oppCy - ncy) * Math.cos(-rad);
+                    const oppIsSx = !c.isSx;
+                    const oppIsSy = !c.isSy;
                     
-                    const ull = map.unproject(L.point(ux, uy), 18);
-                    const oll = map.unproject(L.point(ox, oy), 18);
+                    const V_oppX = oppIsSx ? -wX * Dx : -(1 - wX) * Dx;
+                    const V_oppY = oppIsSy ? -wY * Dy : -(1 - wY) * Dy;
                     
-                    shape.sitData.props.shapeDef = { start: [oll.lat, oll.lng], end: [ull.lat, ull.lng] };
+                    const V_opp_rotX = V_oppX * cos - V_oppY * Math.sin(rad);
+                    const V_opp_rotY = V_oppX * Math.sin(rad) + V_oppY * cos;
+                    
+                    const newCx = oppCx - V_opp_rotX;
+                    const newCy = oppCy - V_opp_rotY;
+                    
+                    const opp_unrotX = newCx + V_oppX;
+                    const opp_unrotY = newCy + V_oppY;
+                    
+                    const drag_unrotX = opp_unrotX + Dx;
+                    const drag_unrotY = opp_unrotY + Dy;
+                    
+                    const nsx = c.isSx ? drag_unrotX : opp_unrotX;
+                    const nsy = c.isSy ? drag_unrotY : opp_unrotY;
+                    const nex = c.isSx ? opp_unrotX : drag_unrotX;
+                    const ney = c.isSy ? opp_unrotY : drag_unrotY;
+                    
+                    const ull = map.unproject(L.point(nsx, nsy), 18);
+                    const oll = map.unproject(L.point(nex, ney), 18);
+                    
+                    shape.sitData.props.shapeDef = { start: [ull.lat, ull.lng], end: [oll.lat, oll.lng] };
                     updateSitEdit('shapeDef', shape.sitData.props.shapeDef);
                 });
 
@@ -1492,22 +1520,25 @@
         function generateShapePoints(type, start, end, rotation) {
             const startPt = map.project(start, 18);
             const endPt = map.project(end, 18);
-            const minX = Math.min(startPt.x, endPt.x);
-            const maxX = Math.max(startPt.x, endPt.x);
-            const minY = Math.min(startPt.y, endPt.y);
-            const maxY = Math.max(startPt.y, endPt.y);
             
-            const cx = (minX + maxX) / 2;
-            const cy = (minY + maxY) / 2;
-            const w = maxX - minX;
-            const h = maxY - minY;
+            const sx = startPt.x;
+            const sy = startPt.y;
+            const ex = endPt.x;
+            const ey = endPt.y;
             
+            let wX = 0.5, wY = 0.5;
             let pts = [];
+            
             if (type === 'rectangle') {
-                pts = [L.point(minX, minY), L.point(maxX, minY), L.point(maxX, maxY), L.point(minX, maxY)];
+                pts = [L.point(sx, sy), L.point(ex, sy), L.point(ex, ey), L.point(sx, ey)];
             } else if (type === 'triangle') {
-                pts = [L.point(cx, minY), L.point(maxX, maxY), L.point(minX, maxY)];
+                pts = [L.point((sx + ex)/2, sy), L.point(ex, ey), L.point(sx, ey)];
+                wY = 2/3; // Centroid of triangle is 1/3 from base
             } else if (type === 'circle') {
+                const cx = (sx + ex) / 2;
+                const cy = (sy + ey) / 2;
+                const w = Math.abs(ex - sx);
+                const h = Math.abs(ey - sy);
                 const segments = 36;
                 for (let i = 0; i < segments; i++) {
                     const angle = (i / segments) * 2 * Math.PI;
@@ -1515,13 +1546,16 @@
                 }
             }
             
+            const rotCx = sx + wX * (ex - sx);
+            const rotCy = sy + wY * (ey - sy);
+            
             const rad = (rotation || 0) * Math.PI / 180;
             const cos = Math.cos(rad);
             const sin = Math.sin(rad);
             
             return pts.map(p => {
-                const nx = cx + (p.x - cx) * cos - (p.y - cy) * sin;
-                const ny = cy + (p.x - cx) * sin + (p.y - cy) * cos;
+                const nx = rotCx + (p.x - rotCx) * cos - (p.y - rotCy) * sin;
+                const ny = rotCy + (p.x - rotCx) * sin + (p.y - rotCy) * cos;
                 return map.unproject(L.point(nx, ny), 18);
             });
         }
@@ -1911,7 +1945,6 @@
         if (typeof map !== 'undefined' && map && typeof map.addLayer === 'function') {
             leafletMap = map;
             buildUI();
-            loadManualNodes();
             connectWs();
             addLog("[System] Leaflet Map instance captured successfully.");
         } else {
@@ -1932,24 +1965,6 @@
         if (state) pcNodes[id] = true;
         else delete pcNodes[id];
         localStorage.setItem('loraPcNodes', JSON.stringify(pcNodes));
-    }
-
-    // 🛡️ QA: 저장된 수동 좌표 바탕 복원 함수 (PC 로컬 노드 다중 지원)
-    function loadManualNodes() {
-        const pcNodes = getPcNodes();
-        for (const pcNodeId in pcNodes) {
-            if (nodeSettings[pcNodeId]) {
-                const settings = nodeSettings[pcNodeId];
-                if (settings.manualLat !== undefined && settings.manualLng !== undefined && settings.manualLat !== null && settings.manualLng !== null) {
-                    handleNodeData({
-                        id: pcNodeId,
-                        name: settings.displayName || pcNodeId,
-                        lat: parseFloat(settings.manualLat),
-                        lng: parseFloat(settings.manualLng)
-                    });
-                }
-            }
-        }
     }
 
     function saveSettings() {
@@ -2001,7 +2016,7 @@
         // 2. 단독 플로팅 토글 버튼 (위성 지도 버튼 등과 동일한 스타일)
         const toggleBtn = document.createElement('div');
         toggleBtn.className = 'panel-toggle';
-        toggleBtn.innerHTML = '&#x1F4E1; LoRa 통제소';
+        toggleBtn.innerHTML = '&#x1F4E1; LoRa Monitor';
         toggleBtn.style.backgroundColor = '#2c3e50'; // 세련된 다크 네이비
         toggleBtn.style.color = '#fff';
         toggleBtn.style.padding = '0 15px';
@@ -2194,6 +2209,36 @@
                 addLog(event.data);
                 try {
                     const data = JSON.parse(event.data);
+                    
+                    if (data && data.type === 'status') {
+                        if (data.hardware_connected === false) {
+                            // Hardware disconnected: Clear map and UI
+                            for (const id in nodes) {
+                                if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
+                                if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
+                                delete nodes[id];
+                            }
+                            if (nodesListDiv) {
+                                nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 COM 포트 미연결 (로라 장비 없음)</div>';
+                            }
+                            // Clean up nodeCards mapping too
+                            for (let key in nodeCards) {
+                                delete nodeCards[key];
+                            }
+                        } else {
+                            // Hardware connected: clear the alert if there is one
+                            if (nodesListDiv && nodesListDiv.innerHTML.includes('COM 포트 미연결')) {
+                                nodesListDiv.innerHTML = '';
+                            }
+                        }
+                        return;
+                    }
+
+                    // Hardware connected: clear the alert if there is one
+                    if (nodesListDiv && nodesListDiv.innerHTML.includes('COM 포트 미연결')) {
+                        nodesListDiv.innerHTML = '';
+                    }
+
                     if (Array.isArray(data)) {
                         data.forEach(node => handleNodeData(node));
                     } else if (data && typeof data === 'object') {
@@ -2637,7 +2682,8 @@
         nameInput.type = 'text';
         nameInput.value = nodeSettings[id].displayName;
         nameInput.style.flex = '1';
-        nameInput.style.width = '120px';
+        nameInput.style.minWidth = '50px';
+        nameInput.style.width = '100%';
         nameInput.style.fontSize = '12px';
         nameInput.style.padding = '3px 6px';
         nameInput.style.border = '1px solid #e0e0e0';
@@ -2658,6 +2704,35 @@
         headerLeft.appendChild(colorPicker);
         headerLeft.appendChild(iconSelect);
         headerLeft.appendChild(nameInput);
+
+        const delBtn = document.createElement('button');
+        delBtn.innerHTML = '&times;'; // Subtle UI X
+        delBtn.style.background = 'none';
+        delBtn.style.border = 'none';
+        delBtn.style.cursor = 'pointer';
+        delBtn.style.fontSize = '20px';
+        delBtn.style.fontWeight = 'bold';
+        delBtn.style.color = '#aaa';
+        delBtn.style.padding = '0 0 0 5px';
+        delBtn.style.lineHeight = '1';
+        delBtn.title = '노드 숨기기/삭제';
+        delBtn.onmouseenter = () => { delBtn.style.color = '#e74c3c'; };
+        delBtn.onmouseleave = () => { delBtn.style.color = '#aaa'; };
+        delBtn.onclick = () => {
+            if (nodes[id]) {
+                if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
+                if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
+                delete nodes[id];
+            }
+            if (nodeCards[id]) delete nodeCards[id];
+            if (nodeSettings[id]) {
+                delete nodeSettings[id];
+                saveSettings();
+            }
+            if (card && card.parentNode) {
+                card.parentNode.removeChild(card);
+            }
+        };
 
         const pcAssignWrapper = document.createElement('div');
         pcAssignWrapper.className = 'pc-toggle-wrapper';
@@ -2737,6 +2812,7 @@
         pcAssignWrapper.appendChild(switchLabel);
 
         header.appendChild(headerLeft);
+        header.appendChild(delBtn);
         // header.appendChild(pcAssignWrapper); removed to avoid horizontal overflow
 
         const bodyContainer = document.createElement('div');
@@ -2851,7 +2927,7 @@
         nodesListDiv.appendChild(card);
         sortNodeCards();
 
-        nodeCards[id] = { spanBat, spanSnr, spanTime, spanCoords, inputLat, inputLng, coordEditRow };
+        nodeCards[id] = { cardDiv: card, spanBat, spanSnr, spanTime, spanCoords, inputLat, inputLng, coordEditRow };
     }
 
     function updateNodeCard(id, hasValidCoords, shouldDrawOnMap) {
@@ -2871,6 +2947,8 @@
         }
         
         card.spanTime.innerHTML = `\uc2dc\uac04: ${node.lastSeen.toLocaleTimeString()} | ${gpsStatusText}`; // '시간:'
+        card.cardDiv.style.opacity = '1'; // Reset opacity if it was offline
+
         
         if (hasValidCoords) {
             card.spanCoords.innerText = `\uc704\uce68: [${node.lat.toFixed(5)}, ${node.lng.toFixed(5)}]`; // '위치:'
@@ -2884,6 +2962,25 @@
             card.spanCoords.innerText = `\uc704\uce68: \ub370\uc774\ud130 \uc5c6\uc74c`; // '위치: 데이터 없음'
         }
     }
+
+    // Offline Checker Interval (Check every 30 seconds)
+    setInterval(() => {
+        const now = new Date();
+        for (const id in nodes) {
+            const node = nodes[id];
+            const card = nodeCards[id];
+            if (!node || !card || !node.lastSeen) continue;
+            
+            const diffMinutes = (now - node.lastSeen) / 60000;
+            // Mark as offline if no update for 15 minutes
+            if (diffMinutes > 15) {
+                card.cardDiv.style.opacity = '0.5';
+                if (!card.spanTime.innerHTML.includes('오프라인')) {
+                    card.spanTime.innerHTML += ' <span style="color:#e74c3c;font-weight:bold;">(오프라인)</span>';
+                }
+            }
+        }
+    }, 30000);
 
     // --- 💾 상황도 데이터 영구 보존 및 입출력 엔진 ---
     let autoSaveSitTimer = null;

@@ -745,9 +745,33 @@
             }
         };
 
+        const delBtn = document.createElement('button');
+        delBtn.innerHTML = '&#x274C;'; // X icon
+        delBtn.style.background = 'none';
+        delBtn.style.border = 'none';
+        delBtn.style.cursor = 'pointer';
+        delBtn.style.marginLeft = 'auto'; // Push to the right
+        delBtn.title = '노드 삭제';
+        delBtn.onclick = () => {
+            if (nodes[id]) {
+                if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
+                if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
+                delete nodes[id];
+            }
+            if (nodeCards[id]) delete nodeCards[id];
+            if (nodeSettings[id]) {
+                delete nodeSettings[id];
+                saveSettings();
+            }
+            if (card && card.parentNode) {
+                card.parentNode.removeChild(card);
+            }
+        };
+
         header.appendChild(colorPicker);
         header.appendChild(iconSelect);
         header.appendChild(nameInput);
+        header.appendChild(delBtn);
 
         const stats = document.createElement('div');
         stats.style.fontSize = '12px';
@@ -908,7 +932,7 @@
 
         nodesListDiv.appendChild(card);
 
-        nodeCards[id] = { spanBat, spanSnr, spanTime, spanCoords, inputLat, inputLng };
+        nodeCards[id] = { cardDiv: card, spanBat, spanSnr, spanTime, spanCoords, inputLat, inputLng };
     }
 
     function updateNodeCard(id, hasValidCoords, shouldDrawOnMap) {
@@ -926,6 +950,8 @@
         }
         
         card.spanTime.innerHTML = `\uc2dc\uac04: ${node.lastSeen.toLocaleTimeString()} | ${gpsStatusText}`; // '시간:'
+        card.cardDiv.style.opacity = '1'; // Reset opacity if it was offline
+
         
         if (hasValidCoords) {
             card.spanCoords.innerText = `\uc704\uce68: [${node.lat.toFixed(5)}, ${node.lng.toFixed(5)}]`; // '위치:'
@@ -940,6 +966,25 @@
             card.spanCoords.innerText = `\uc704\uce68: \ub370\uc774\ud130 \uc5c6\uc74c`; // '위치: 데이터 없음'
         }
     }
+
+    // Offline Checker Interval (Check every 30 seconds)
+    setInterval(() => {
+        const now = new Date();
+        for (const id in nodes) {
+            const node = nodes[id];
+            const card = nodeCards[id];
+            if (!node || !card || !node.lastSeen) continue;
+            
+            const diffMinutes = (now - node.lastSeen) / 60000;
+            // Mark as offline if no update for 15 minutes
+            if (diffMinutes > 15) {
+                card.cardDiv.style.opacity = '0.5';
+                if (!card.spanTime.innerHTML.includes('오프라인')) {
+                    card.spanTime.innerHTML += ' <span style="color:#e74c3c;font-weight:bold;">(오프라인)</span>';
+                }
+            }
+        }
+    }, 30000);
 
     // Start
     if (document.readyState === 'complete') {
