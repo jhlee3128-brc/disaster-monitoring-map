@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Disaster Monitoring Dashboard</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #2c2c2c; /* 배경은 어둡게 처리하여 대시보드가 돋보이게 함 */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+        }
+
+        #dashboard-container {
+            position: relative;
+            width: 1920px;
+            height: 1080px;
+            background-color: #ffffff;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+        }
+
+        /* 공통 패널 스타일 (지도 위로 그림자) */
+        .panel {
+            position: absolute;
+            background-color: #1e3b5e; /* 산림청 산불상황도 참고 - 깔끔한 파란색 계열 */
+            color: #ffffff; /* 흰색 글씨 */
+            z-index: 10;
+        }
+
+        /* 좌측 패널 */
+        #left-panel {
+            top: 0;
+            left: 0;
+            width: 320px;
+            height: 1080px;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.4);
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        /* 우측 패널 */
+        #right-panel {
+            top: 0;
+            right: 0;
+            width: 380px;
+            height: 1080px;
+            box-shadow: -5px 0 15px rgba(0,0,0,0.4);
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        /* 상단 헤더 */
+        #header-panel {
+            top: 0;
+            left: 320px;
+            right: 380px;
+            height: 100px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 36px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            background-color: #152a45; /* 헤더는 약간 더 어두운 톤 */
+        }
+
+        /* 하단 풋터 */
+        #footer-panel {
+            bottom: 0;
+            left: 320px;
+            right: 380px;
+            height: 50px;
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            color: #a0b2c6;
+            background-color: #152a45;
+        }
+
+        /* 중앙 맵 컨테이너 */
+        #map-container {
+            position: absolute;
+            top: 100px;
+            bottom: 50px;
+            left: 320px;
+            right: 380px;
+            background-color: #e5e3df; /* 일반적인 지도 배경색 느낌 */
+            z-index: 5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 48px;
+            color: #777;
+            font-weight: bold;
+        }
+
+        /* 좌측 패널 테이블 스타일 */
+        .panel-title {
+            font-size: 22px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #4a6fa5;
+            padding-bottom: 10px;
+            text-align: center;
+        }
+
+        .status-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 30px;
+            color: #ffffff;
+            font-size: 14px;
+        }
+
+        .status-table th, .status-table td {
+            border: 1px solid #4a6fa5;
+            padding: 8px 5px;
+            text-align: center;
+        }
+
+        .status-table th {
+            background-color: #152a45;
+            font-weight: bold;
+        }
+        
+        .status-table td[contenteditable="true"] {
+            background-color: #274771;
+            outline: none;
+            transition: background-color 0.2s;
+            cursor: text;
+        }
+
+        .status-table td[contenteditable="true"]:focus {
+            background-color: #3b6399;
+            box-shadow: inset 0 0 5px rgba(255,255,255,0.5);
+        }
+    </style>
+</head>
+<body>
+    <div id="dashboard-container">
+        <!-- 좌측 패널 -->
+        <div id="left-panel" class="panel">
+            <div class="panel-title">동원 현황</div>
+            
+            <table class="status-table">
+                <thead>
+                    <tr>
+                        <th rowspan="2">구분</th>
+                        <th colspan="4">인력 (명)</th>
+                    </tr>
+                    <tr>
+                        <th>계</th>
+                        <th>진화대</th>
+                        <th>공무원</th>
+                        <th>기타</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th>투입</th>
+                        <td contenteditable="true">0</td>
+                        <td contenteditable="true">0</td>
+                        <td contenteditable="true">0</td>
+                        <td contenteditable="true">0</td>
+                    </tr>
+                </tbody>
+            </table>
+            
+            <table class="status-table">
+                <thead>
+                    <tr>
+                        <th rowspan="2">구분</th>
+                        <th colspan="4">헬기 (대)</th>
+                    </tr>
+                    <tr>
+                        <th>계</th>
+                        <th>산림청</th>
+                        <th>지자체</th>
+                        <th>기타</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th>투입</th>
+                        <td contenteditable="true">0</td>
+                        <td contenteditable="true">0</td>
+                        <td contenteditable="true">0</td>
+                        <td contenteditable="true">0</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <table class="status-table">
+                <thead>
+                    <tr>
+                        <th rowspan="2">구분</th>
+                        <th colspan="4">장비 (대)</th>
+                    </tr>
+                    <tr>
+                        <th>계</th>
+                        <th>지휘차</th>
+                        <th>진화차</th>
+                        <th>소방차</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th>투입</th>
+                        <td contenteditable="true">0</td>
+                        <td contenteditable="true">0</td>
+                        <td contenteditable="true">0</td>
+                        <td contenteditable="true">0</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 우측 패널 -->
+        <div id="right-panel" class="panel">
+            <div class="panel-title">상세 정보</div>
+            <!-- 우측 패널 내용 추가 가능 -->
+        </div>
+
+        <!-- 상단 헤더 -->
+        <div id="header-panel" class="panel">
+            산불 상황 관제 대시보드
+        </div>
+
+        <!-- 중앙 맵 컨테이너 -->
+        <div id="map-container">
+            지도 영역
+        </div>
+
+        <!-- 하단 풋터 -->
+        <div id="footer-panel" class="panel">
+            ⓒ 2026 재난 관제 모니터링 시스템
+        </div>
+    </div>
+</body>
+</html>
