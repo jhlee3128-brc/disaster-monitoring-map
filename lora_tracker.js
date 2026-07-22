@@ -21,7 +21,7 @@
     let tabNodes, tabMonitor, tabConn;
     let nodesListDiv;
     let monitorLogDiv;
-    let wsUrlInput, wsConnectBtn, webSerialBtn;
+    let wsUrlInput, wsConnectBtn, wsDisconnectBtn, webSerialBtn;
     let isPanelOpen = true;
 
     // Dynamic style injection for tooltips (removes white background, adds bold black text with white text-shadow outline)
@@ -56,6 +56,53 @@
         }
         .custom-lora-icon, .custom-lora-icon * {
             box-shadow: none !important;
+        }
+        .setup-card {
+            background: #ffffff;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .setup-card h4 {
+            margin: 0 0 8px 0;
+            color: #2c3e50;
+            font-size: 15px;
+        }
+        .setup-card p {
+            margin: 0 0 12px 0;
+            color: #555;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        .setup-btn {
+            border: none;
+            border-radius: 6px;
+            padding: 10px 15px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .btn-primary { background: #007bff; color: white; }
+        .btn-primary:hover { background: #0069d9; }
+        .btn-danger { background: #dc3545; color: white; }
+        .btn-danger:hover { background: #c82333; }
+        .btn-secondary { background: #6c757d; color: white; }
+        .btn-secondary:hover { background: #5a6268; }
+        .advanced-settings {
+            margin-bottom: 12px;
+        }
+        .advanced-settings summary {
+            font-size: 12px;
+            color: #888;
+            cursor: pointer;
+            user-select: none;
         }
     `;
     document.head.appendChild(style);
@@ -101,7 +148,6 @@
         if (typeof map !== 'undefined' && map && typeof map.addLayer === 'function') {
             leafletMap = map;
             buildUI();
-            connectWs();
             addLog("[System] Leaflet Map instance captured successfully.");
         } else {
             setTimeout(init, 200);
@@ -180,7 +226,7 @@
         tabHeader.style.borderBottom = '1px solid #ccc';
         tabHeader.style.marginBottom = '10px';
         
-        const btnNodes = createTabBtn('\ub300\uc6d0 \ubaa9\ub85d', true); // '대원 목록'
+        const btnNodes = createTabBtn('\ub178\ub4dc \ubaa9\ub85d', true); // '노드 목록'
         const btnMonitor = createTabBtn('\ubaa8\ub2c8\ud130', false); // '모니터'
         const btnConn = createTabBtn('\uc811\uc18d \uc124\uc815', false); // '접속 설정'
 
@@ -211,6 +257,7 @@
 
         // --- Tab: Nodes ---
         nodesListDiv = document.createElement('div');
+        nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 LoRa 미연결</div>';
         tabNodes.appendChild(nodesListDiv);
 
         // --- Tab: Monitor ---
@@ -232,40 +279,96 @@
         connWrapper.style.flexDirection = 'column';
         connWrapper.style.gap = '10px';
 
+        // Card 1: 기본 모니터링 모드
+        const card1 = document.createElement('div');
+        card1.className = 'setup-card';
+        
+        const title1 = document.createElement('h4');
+        title1.innerText = '기본 모니터링 모드 (권장)';
+        
+        const desc1 = document.createElement('p');
+        desc1.innerText = '백그라운드 통신 프로그램을 통해 안정적으로 로라(LoRa) 단말기 데이터를 수신합니다.';
+        
+        const details = document.createElement('details');
+        details.className = 'advanced-settings';
+        const summary = document.createElement('summary');
+        summary.innerText = '서버 주소 설정 (고급)';
+        const urlInputWrapper = document.createElement('div');
+        urlInputWrapper.style.marginTop = '8px';
+        
         const wsLabel = document.createElement('label');
         wsLabel.innerText = 'WebSocket URL:';
+        wsLabel.style.fontSize = '12px';
         wsUrlInput = document.createElement('input');
         wsUrlInput.type = 'text';
         wsUrlInput.value = wsUrl;
         wsUrlInput.style.width = '100%';
         wsUrlInput.style.boxSizing = 'border-box';
+        wsUrlInput.style.marginTop = '4px';
+        wsUrlInput.style.padding = '4px';
         
+        urlInputWrapper.appendChild(wsLabel);
+        urlInputWrapper.appendChild(wsUrlInput);
+        details.appendChild(summary);
+        details.appendChild(urlInputWrapper);
+
         wsConnectBtn = document.createElement('button');
-        wsConnectBtn.innerText = 'Connect';
+        wsConnectBtn.innerText = '🟢 통신 시작';
+        wsConnectBtn.className = 'setup-btn btn-primary';
+        
+        wsDisconnectBtn = document.createElement('button');
+        wsDisconnectBtn.innerText = '🔴 통신 중단';
+        wsDisconnectBtn.className = 'setup-btn btn-danger';
+        wsDisconnectBtn.style.display = 'none';
+
         wsConnectBtn.onclick = () => {
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                shouldReconnect = false;
-                ws.close();
-                wsConnectBtn.innerText = 'Connect';
-            } else {
-                wsUrl = wsUrlInput.value;
-                localStorage.setItem('loraWsUrl', wsUrl);
-                shouldReconnect = true;
-                reconnectTimeout = 1000;
-                connectWs();
-                wsConnectBtn.innerText = 'Disconnect';
-            }
+            wsUrl = wsUrlInput.value;
+            localStorage.setItem('loraWsUrl', wsUrl);
+            shouldReconnect = true;
+            reconnectTimeout = 1000;
+            connectWs();
+            wsConnectBtn.style.display = 'none';
+            wsDisconnectBtn.style.display = 'flex';
         };
 
+        wsDisconnectBtn.onclick = () => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({action: "stop_monitor"}));
+                shouldReconnect = false;
+                ws.close();
+            }
+            wsConnectBtn.style.display = 'flex';
+            wsDisconnectBtn.style.display = 'none';
+            nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 LoRa 미연결</div>';
+        };
+
+        card1.appendChild(title1);
+        card1.appendChild(desc1);
+        card1.appendChild(details);
+        card1.appendChild(wsConnectBtn);
+        card1.appendChild(wsDisconnectBtn);
+
+        // Card 2: 브라우저 직접 연결 (예비용)
+        const card2 = document.createElement('div');
+        card2.className = 'setup-card';
+        
+        const title2 = document.createElement('h4');
+        title2.innerText = '브라우저 직접 연결 (예비용)';
+        
+        const desc2 = document.createElement('p');
+        desc2.innerText = '통신 프로그램 장애 시, 웹 브라우저에서 직접 USB 포트를 열어 비상 수신을 진행합니다.';
+        
         webSerialBtn = document.createElement('button');
-        webSerialBtn.innerText = 'USB \uc9c1\uc811 \uc5f0\uacb0 (Web Serial)'; // 'USB 직접 연결 (Web Serial)'
+        webSerialBtn.innerText = '🔌 USB 장치 선택';
+        webSerialBtn.className = 'setup-btn btn-secondary';
         webSerialBtn.onclick = startWebSerial;
 
-        connWrapper.appendChild(wsLabel);
-        connWrapper.appendChild(wsUrlInput);
-        connWrapper.appendChild(wsConnectBtn);
-        connWrapper.appendChild(document.createElement('hr'));
-        connWrapper.appendChild(webSerialBtn);
+        card2.appendChild(title2);
+        card2.appendChild(desc2);
+        card2.appendChild(webSerialBtn);
+
+        connWrapper.appendChild(card1);
+        connWrapper.appendChild(card2);
 
         tabConn.appendChild(connWrapper);
 
@@ -305,8 +408,8 @@
             ws = new WebSocket(wsUrl);
             ws.onopen = () => {
                 reconnectTimeout = 1000; // reset backoff
-                if (wsConnectBtn) wsConnectBtn.innerText = 'Disconnect';
                 addLog(`[WS] Connected to ${wsUrl}`);
+                ws.send(JSON.stringify({action: "start_monitor"}));
             };
             ws.onmessage = (event) => {
                 addLog(event.data);
@@ -355,9 +458,13 @@
                 }
             };
             ws.onclose = () => {
-                if (wsConnectBtn) wsConnectBtn.innerText = 'Connect';
+                if (!shouldReconnect) {
+                    if (wsConnectBtn) wsConnectBtn.style.display = 'flex';
+                    if (wsDisconnectBtn) wsDisconnectBtn.style.display = 'none';
+                }
                 addLog(`[WS] Disconnected`);
                 if (shouldReconnect) {
+                    addLog(`[WS] Reconnecting in ${reconnectTimeout/1000}s...`);
                     wsRetryTimer = setTimeout(connectWs, reconnectTimeout);
                     reconnectTimeout = Math.min(reconnectTimeout * 2, maxReconnectTimeout);
                 }

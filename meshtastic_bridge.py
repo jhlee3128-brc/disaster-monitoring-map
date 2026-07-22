@@ -296,13 +296,17 @@ class MeshtasticBridge:
     def __init__(self, port=None):
         self.port = port
         self.interface = None
-        self.running = True
+        self.running = False
         self.connect_task = None
 
     def start(self):
         """
         Subscribes to Meshtastic events and starts the background reconnection loop.
         """
+        if self.running:
+            return
+        self.running = True
+        
         # Subscribe to PyPubSub topics (events fired from Meshtastic threads)
         pub.subscribe(self.on_receive, "meshtastic.receive")
         pub.subscribe(self.on_connection_lost, "meshtastic.connection.lost")
@@ -310,6 +314,34 @@ class MeshtasticBridge:
         
         # Start connection manager loop in the asyncio event loop
         self.connect_task = asyncio.create_task(self.reconnect_loop())
+
+    def stop(self):
+        """
+        Unsubscribes from events, stops the reconnection loop, and closes the interface.
+        """
+        if not self.running:
+            return
+        self.running = False
+        
+        try:
+            pub.unsubscribe(self.on_receive, "meshtastic.receive")
+            pub.unsubscribe(self.on_connection_lost, "meshtastic.connection.lost")
+            pub.unsubscribe(self.on_connection_established, "meshtastic.connection.established")
+        except Exception:
+            pass
+            
+        if self.connect_task:
+            self.connect_task.cancel()
+            self.connect_task = None
+            
+        if self.interface:
+            try:
+                self.interface.close()
+            except Exception as e:
+                logger.error(f"Error while closing interface: {e}")
+            self.interface = None
+            
+        broadcast_hardware_status(False)
 
     def on_receive(self, packet, interface=None):
         """
@@ -421,9 +453,8 @@ async def main():
     if args.port:
         current_port = args.port
         
-    # Start Meshtastic connection manager
+    # Initialize Meshtastic connection manager (do NOT start automatically)
     bridge = MeshtasticBridge(port=args.port)
-    bridge.start()
     
     # 🌐 HTTP Web Server 백그라운드 구동 (자식 프로세스로 관리)
     http_process = None
@@ -472,9 +503,19 @@ async def main():
             current_state = [serialize_node(n) for n in nodes_db.values()]
             await websocket.send(json.dumps(current_state))
             
-            # Keep connection open and discard incoming messages
-            async for _ in websocket:
-                pass
+            # Keep connection open and handle incoming messages
+            async for message in websocket:
+                try:
+                    data = json.loads(message)
+                    action = data.get("action")
+                    if action == "start_monitor":
+                        logger.info("Client requested to start monitor.")
+                        bridge.start()
+                    elif action == "stop_monitor":
+                        logger.info("Client requested to stop monitor.")
+                        bridge.stop()
+                except Exception as e:
+                    logger.error(f"Error parsing client message: {e}")
         except websockets.exceptions.ConnectionClosed as e:
             logger.info(f"WebSocket client disconnected: {websocket.remote_address} (code: {e.code})")
         except Exception as e:

@@ -54,29 +54,55 @@
         /* ===== 하단 컨트롤 바 ===== */
         .controls { position: absolute; bottom: 30px; left: 10px; z-index: 1000; display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
         .panel-toggle {
-            background: var(--accent);
+            background: #475e78;
             color: white;
             padding: 0 14px;
             height: 36px;
             line-height: 36px;
             font-size: 13px;
-            border-radius: var(--radius-sm);
+            border-radius: 8px;
             cursor: pointer;
             text-align: center;
             font-weight: 600;
             min-width: 90px;
             transition: all 0.2s ease;
-            box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
             border: none;
             letter-spacing: -0.2px;
         }
         .panel-toggle:hover {
-            background: var(--accent-hover);
+            background: #5a7290;
             transform: translateY(-2px);
-            box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
         }
         .panel-toggle:active { transform: translateY(0); }
         .panel-toggle.active { background: var(--warning); box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35); }
+
+        /* 세그먼트 버튼 (거리/면적 측정) */
+        .segment-group {
+            display: flex;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .segment-btn {
+            background: #475e78;
+            color: white;
+            padding: 0 14px;
+            height: 36px;
+            line-height: 36px;
+            font-size: 13px;
+            cursor: pointer;
+            text-align: center;
+            font-weight: 600;
+            border: none;
+            transition: all 0.2s ease;
+            letter-spacing: -0.2px;
+            position: relative;
+        }
+        .segment-btn:first-child { border-right: 1px solid rgba(255,255,255,0.15); }
+        .segment-btn:hover { background: #5a7290; }
+        .segment-btn.active { background: var(--warning); }
 
         /* ===== 레이어 관리 패널 ===== */
         #legendContainer { position: absolute; bottom: 20px; right: 20px; z-index: 1000; }
@@ -92,21 +118,21 @@
             display: none;
         }
         .legend-toggle {
-            background: #475569; /* Slate 600 */
+            background: #475e78;
             color: white;
             padding: 0 14px;
             height: 36px;
             line-height: 36px;
             font-size: 13px;
-            border-radius: var(--radius-sm);
+            border-radius: 8px;
             cursor: pointer;
             text-align: center;
             font-weight: 600;
             margin-bottom: 6px;
             transition: all 0.2s ease;
-            box-shadow: 0 2px 8px rgba(71, 85, 105, 0.3);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
         }
-        .legend-toggle:hover { background: #64748b; transform: translateY(-2px); box-shadow: 0 4px 14px rgba(71, 85, 105, 0.4); }
+        .legend-toggle:hover { background: #5a7290; transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
         .legend-item {
             margin-bottom: 8px;
             padding: 10px;
@@ -449,18 +475,16 @@
     </div>
 
     <div class="controls">
-        <div id="basemapContainer" class="panel-toggle" style="background:#334155; padding:0; box-shadow: 0 2px 8px rgba(51,65,85,0.3);">
+        <div id="basemapContainer" class="panel-toggle" style="background:#475e78; padding:0; box-shadow: 0 2px 8px rgba(0,0,0,0.25);">
             <select id="basemapSelect" onchange="changeBasemap(this.value)" style="background:transparent; color:white; border:none; padding:0 14px; height:36px; width:100%; cursor:pointer; font-weight:600; font-size:13px; outline:none; text-align-last:center; font-family: inherit;">
                 <option value="satellite" style="color:black;">위성 지도</option>
                 <option value="topo" style="color:black;">지형 지도</option>
                 <option value="osm" style="color:black;">일반 지도</option>
             </select>
         </div>
-        <div id="measureContainer">
-            <div id="measureBtn" class="panel-toggle" onclick="toggleMeasure('dist')">거리 측정</div>
-        </div>
-        <div id="areaContainer">
-            <div id="areaBtn" class="panel-toggle" onclick="toggleMeasure('area')">면적 측정</div>
+        <div class="segment-group">
+            <div id="measureBtn" class="segment-btn" onclick="toggleMeasure('dist')">거리 측정</div>
+            <div id="areaBtn" class="segment-btn" onclick="toggleMeasure('area')">면적 측정</div>
         </div>
         
         <!-- End of controls -->
@@ -664,16 +688,25 @@
         let sitEditingShape = null; // 현재 수정 중인 객체
         let sitEditVertices = L.layerGroup().addTo(map); // 노드(버텍스) 관리 그룹
 
-        function toggleLegend() { document.getElementById('legendBox').style.display = document.getElementById('legendBox').style.display === 'block' ? 'none' : 'block'; }
+        function toggleLegend() {
+            const box = document.getElementById('legendBox');
+            const btn = document.querySelector('.legend-toggle');
+            const isOpen = box.style.display === 'block';
+            box.style.display = isOpen ? 'none' : 'block';
+            if (btn) btn.style.background = isOpen ? '' : '#f59e0b';
+        }
         
         // 상황도 패널 열기/닫기
         function toggleSitPanel() { 
             const box = document.getElementById('sitBox');
+            const btn = document.getElementById('sitBtn');
             if(box.style.display === 'block') {
                 box.style.display = 'none';
                 setSitMode(null); // 닫을 때 모드 해제
+                if (btn) btn.style.background = '';
             } else {
                 box.style.display = 'block';
+                if (btn) btn.style.background = '#f59e0b';
             }
         }
 
@@ -1843,12 +1876,6 @@
     </script>
     <script>
 (function() {
-    let ws;
-    let wsUrl = localStorage.getItem('loraWsUrl') || 'ws://localhost:8765';
-    let shouldReconnect = true;
-    let reconnectTimeout = 1000;
-    let maxReconnectTimeout = 30000;
-    let wsRetryTimer = null;
     let leafletMap = null; // Renamed to avoid shadowing the global 'map' instance variable
 
     const nodes = {}; // id -> { marker, lastSeen, battery, snr, lat, lng, isLocal }
@@ -1860,13 +1887,15 @@
 
     let serialPort = null;
     let serialReader = null;
+    let serialValidationTimer = null;
+    let isSerialValidationFailed = false;
 
     // DOM Elements
     let container, contentContainer;
     let tabNodes, tabMonitor, tabConn;
     let nodesListDiv;
     let monitorLogDiv;
-    let wsUrlInput, wsConnectBtn, webSerialBtn;
+    let webSerialBtn;
     let isPanelOpen = false;
 
     // ==========================================
@@ -1899,6 +1928,53 @@
         .custom-lora-icon {
             background: transparent !important;
             border: none !important;
+        }
+        .setup-card {
+            background: #ffffff;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .setup-card h4 {
+            margin: 0 0 8px 0;
+            color: #2c3e50;
+            font-size: 15px;
+        }
+        .setup-card p {
+            margin: 0 0 12px 0;
+            color: #555;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        .setup-btn {
+            border: none;
+            border-radius: 6px;
+            padding: 10px 15px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .btn-primary { background: #007bff; color: white; }
+        .btn-primary:hover { background: #0069d9; }
+        .btn-danger { background: #dc3545; color: white; }
+        .btn-danger:hover { background: #c82333; }
+        .btn-secondary { background: #6c757d; color: white; }
+        .btn-secondary:hover { background: #5a6268; }
+        .advanced-settings {
+            margin-bottom: 12px;
+        }
+        .advanced-settings summary {
+            font-size: 12px;
+            color: #888;
+            cursor: pointer;
+            user-select: none;
         }
     `;
     document.head.appendChild(style);
@@ -1945,8 +2021,7 @@
         if (typeof map !== 'undefined' && map && typeof map.addLayer === 'function') {
             leafletMap = map;
             buildUI();
-            connectWs();
-            addLog("[System] Leaflet Map instance captured successfully.");
+            addLog("[System] Leaflet Map instance captured successfully. (Ready for USB connection)");
         } else {
             setTimeout(init, 200);
         }
@@ -2017,25 +2092,17 @@
         const toggleBtn = document.createElement('div');
         toggleBtn.className = 'panel-toggle';
         toggleBtn.innerHTML = '&#x1F4E1; LoRa Monitor';
-        toggleBtn.style.backgroundColor = '#2c3e50'; // 세련된 다크 네이비
+        toggleBtn.style.backgroundColor = '#475e78';
         toggleBtn.style.color = '#fff';
-        toggleBtn.style.padding = '0 15px';
-        toggleBtn.style.height = '32px';
-        toggleBtn.style.lineHeight = '32px';
-        toggleBtn.style.borderRadius = '5px';
-        toggleBtn.style.cursor = 'pointer';
-        toggleBtn.style.fontWeight = 'bold';
-        toggleBtn.style.fontSize = '13px';
-        toggleBtn.style.textAlign = 'center';
+        toggleBtn.style.minWidth = '90px';
         toggleBtn.style.boxSizing = 'border-box';
-        toggleBtn.style.transition = 'background 0.3s';
 
         // 3. 패널 박스 (기존의 하얀 바탕 내용물 창)
         const panelBox = document.createElement('div');
         panelBox.className = 'panel-box lora-panel';
         panelBox.style.backgroundColor = '#fff';
         panelBox.style.padding = '10px';
-        panelBox.style.borderRadius = '5px';
+        panelBox.style.borderRadius = '8px';
         panelBox.style.boxShadow = '0 0 10px rgba(0,0,0,0.2)';
         panelBox.style.width = '320px';
         panelBox.style.maxHeight = '80vh';
@@ -2049,11 +2116,11 @@
         toggleBtn.onclick = () => {
             isPanelOpen = !isPanelOpen;
             panelBox.style.display = isPanelOpen ? 'flex' : 'none';
-            toggleBtn.style.backgroundColor = isPanelOpen ? 'orange' : '#2c3e50';
+            toggleBtn.style.backgroundColor = isPanelOpen ? '#f59e0b' : '#475e78';
         };
 
         // 초기 색상 설정
-        toggleBtn.style.backgroundColor = isPanelOpen ? 'orange' : '#2c3e50';
+        toggleBtn.style.backgroundColor = isPanelOpen ? '#f59e0b' : '#475e78';
 
         container.appendChild(toggleBtn);
         container.appendChild(panelBox);
@@ -2070,7 +2137,7 @@
         tabHeader.style.borderBottom = '1px solid #ccc';
         tabHeader.style.marginBottom = '10px';
         
-        const btnNodes = createTabBtn('\ub300\uc6d0 \ubaa9\ub85d', true); // '대원 목록'
+        const btnNodes = createTabBtn('\ub178\ub4dc \ubaa9\ub85d', true); // '노드 목록'
         const btnMonitor = createTabBtn('\ubaa8\ub2c8\ud130', false); // '모니터'
         const btnConn = createTabBtn('\uc811\uc18d \uc124\uc815', false); // '접속 설정'
 
@@ -2099,6 +2166,7 @@
         contentContainer.appendChild(tabConn);
 
         nodesListDiv = document.createElement('div');
+        nodesListDiv.innerHTML = '<div style="color: #95a5a6; font-weight: bold; text-align: center; padding: 20px;">🔌 연결된 장치 없음</div>';
         tabNodes.appendChild(nodesListDiv);
 
         nodesListDiv.addEventListener('dragover', e => {
@@ -2114,16 +2182,15 @@
             }
         });
 
-        monitorLogDiv = document.createElement('pre');
+        monitorLogDiv = document.createElement('div');
         monitorLogDiv.style.backgroundColor = '#1e1e1e';
-        monitorLogDiv.style.color = '#00ff00';
-        monitorLogDiv.style.padding = '5px';
-        monitorLogDiv.style.borderRadius = '3px';
+        monitorLogDiv.style.padding = '10px';
+        monitorLogDiv.style.borderRadius = '5px';
         monitorLogDiv.style.overflowY = 'auto';
-        monitorLogDiv.style.fontSize = '12px';
         monitorLogDiv.style.minHeight = '200px';
-        monitorLogDiv.style.whiteSpace = 'pre-wrap';
-        monitorLogDiv.style.wordBreak = 'break-all';
+        monitorLogDiv.style.maxHeight = '300px';
+        monitorLogDiv.style.display = 'flex';
+        monitorLogDiv.style.flexDirection = 'column';
         tabMonitor.appendChild(monitorLogDiv);
 
         const connWrapper = document.createElement('div');
@@ -2131,40 +2198,25 @@
         connWrapper.style.flexDirection = 'column';
         connWrapper.style.gap = '10px';
 
-        const wsLabel = document.createElement('label');
-        wsLabel.innerText = 'WebSocket URL:';
-        wsUrlInput = document.createElement('input');
-        wsUrlInput.type = 'text';
-        wsUrlInput.value = wsUrl;
-        wsUrlInput.style.width = '100%';
-        wsUrlInput.style.boxSizing = 'border-box';
+        const card = document.createElement('div');
+        card.className = 'setup-card';
         
-        wsConnectBtn = document.createElement('button');
-        wsConnectBtn.innerText = 'Connect';
-        wsConnectBtn.onclick = () => {
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                shouldReconnect = false;
-                ws.close();
-                wsConnectBtn.innerText = 'Connect';
-            } else {
-                wsUrl = wsUrlInput.value;
-                localStorage.setItem('loraWsUrl', wsUrl);
-                shouldReconnect = true;
-                reconnectTimeout = 1000;
-                connectWs();
-                wsConnectBtn.innerText = 'Disconnect';
-            }
-        };
-
+        const title = document.createElement('h4');
+        title.innerText = 'LoRa 장치 연결';
+        
+        const desc = document.createElement('p');
+        desc.innerText = '컴퓨터에 연결된 LoRa USB 장치(COM 포트)를 선택하여 통신을 시작합니다.';
+        
         webSerialBtn = document.createElement('button');
-        webSerialBtn.innerText = 'USB \uc9c1\uc811 \uc5f0\uacb0 (Web Serial)'; // 'USB 직접 연결 (Web Serial)'
+        webSerialBtn.innerText = 'USB 장치 연결';
+        webSerialBtn.className = 'setup-btn btn-primary';
         webSerialBtn.onclick = startWebSerial;
 
-        connWrapper.appendChild(wsLabel);
-        connWrapper.appendChild(wsUrlInput);
-        connWrapper.appendChild(wsConnectBtn);
-        connWrapper.appendChild(document.createElement('hr'));
-        connWrapper.appendChild(webSerialBtn);
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(webSerialBtn);
+
+        connWrapper.appendChild(card);
 
         tabConn.appendChild(connWrapper);
 
@@ -2196,98 +2248,63 @@
         document.body.appendChild(container);
     }
 
-    function connectWs() {
-        if (wsRetryTimer) clearTimeout(wsRetryTimer);
-        try {
-            ws = new WebSocket(wsUrl);
-            ws.onopen = () => {
-                reconnectTimeout = 1000;
-                if (wsConnectBtn) wsConnectBtn.innerText = 'Disconnect';
-                addLog(`[WS] Connected to ${wsUrl}`);
-            };
-            ws.onmessage = (event) => {
-                addLog(event.data);
-                try {
-                    const data = JSON.parse(event.data);
-                    
-                    if (data && data.type === 'status') {
-                        if (data.hardware_connected === false) {
-                            // Hardware disconnected: Clear map and UI
-                            for (const id in nodes) {
-                                if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
-                                if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
-                                delete nodes[id];
-                            }
-                            if (nodesListDiv) {
-                                nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 COM 포트 미연결 (로라 장비 없음)</div>';
-                            }
-                            // Clean up nodeCards mapping too
-                            for (let key in nodeCards) {
-                                delete nodeCards[key];
-                            }
-                        } else {
-                            // Hardware connected: clear the alert if there is one
-                            if (nodesListDiv && nodesListDiv.innerHTML.includes('COM 포트 미연결')) {
-                                nodesListDiv.innerHTML = '';
-                            }
-                        }
-                        return;
-                    }
 
-                    // Hardware connected: clear the alert if there is one
-                    if (nodesListDiv && nodesListDiv.innerHTML.includes('COM 포트 미연결')) {
-                        nodesListDiv.innerHTML = '';
-                    }
-
-                    if (Array.isArray(data)) {
-                        data.forEach(node => handleNodeData(node));
-                    } else if (data && typeof data === 'object') {
-                        if (Array.isArray(data.nodes)) {
-                            data.nodes.forEach(node => handleNodeData(node));
-                        } else if (data.id || data.nodeId) {
-                            // Single node object
-                            handleNodeData(data);
-                        } else {
-                            // Dict-of-dicts format: { "nodeId1": {...}, "nodeId2": {...} }
-                            for (const key in data) {
-                                if (data.hasOwnProperty(key)) {
-                                    const nodeData = data[key];
-                                    if (nodeData && typeof nodeData === 'object') {
-                                        if (!nodeData.id && !nodeData.nodeId) nodeData.id = key;
-                                        handleNodeData(nodeData);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } catch (e) {
-                    console.error("Invalid JSON:", e);
-                }
-            };
-            ws.onclose = () => {
-                if (wsConnectBtn) wsConnectBtn.innerText = 'Connect';
-                addLog(`[WS] Disconnected`);
-                if (shouldReconnect) {
-                    wsRetryTimer = setTimeout(connectWs, reconnectTimeout);
-                    reconnectTimeout = Math.min(reconnectTimeout * 2, maxReconnectTimeout);
-                }
-            };
-            ws.onerror = (err) => {
-                addLog(`[WS] Error`);
-            };
-        } catch (e) {
-            addLog(`[WS] Error: ${e.message}`);
-        }
-    }
 
     // --- Monitor Log Logic ---
     function addLog(msg) {
-        monitorLogs.push(`[${new Date().toLocaleTimeString()}] ${msg}`);
-        if (monitorLogs.length > maxLogLines) {
-            monitorLogs.shift();
+        let type = 'info';
+        let icon = '💬';
+        let parsedMsg = msg;
+
+        if (msg.includes('[WS]') || msg.includes('[Serial]') || msg.includes('[System]')) {
+            type = 'system';
+            icon = '🔗';
+        } else if (msg.includes('{"type": "status"')) {
+            type = 'system';
+            icon = '🔌';
+            if (msg.includes('"hardware_connected": false')) {
+                parsedMsg = '하드웨어 미연결 상태 감지';
+            } else {
+                parsedMsg = '하드웨어 연결 상태 감지됨';
+            }
+        } else if (msg === '[]' || msg.includes('"nodes": []')) {
+            // 빈 데이터는 너무 자주 와서 로그 창을 더럽히므로 무시
+            return;
+        } else if (msg.startsWith('{') || msg.startsWith('[')) {
+            type = 'data';
+            icon = '📍';
+            parsedMsg = '데이터 수신: ' + msg.substring(0, 50) + (msg.length > 50 ? '...' : '');
         }
+
+        const timeStr = new Date().toLocaleTimeString();
+        
+        const logItem = document.createElement('div');
+        logItem.style.padding = '3px 5px';
+        logItem.style.marginBottom = '2px';
+        logItem.style.borderRadius = '4px';
+        logItem.style.border = '1px solid #333';
+        logItem.style.fontSize = '12px';
+        logItem.style.wordBreak = 'break-all';
+        logItem.style.fontFamily = 'monospace';
+
+        if (type === 'system') {
+            logItem.style.color = '#8ab4f8';
+            logItem.style.backgroundColor = 'rgba(138, 180, 248, 0.1)';
+        } else if (type === 'data') {
+            logItem.style.color = '#81c995';
+            logItem.style.backgroundColor = 'rgba(129, 201, 149, 0.1)';
+        } else {
+            logItem.style.color = '#e8eaed';
+            logItem.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+        }
+
+        logItem.innerHTML = `<span style="color:#9aa0a6; font-size:10px;">[${timeStr}]</span> <span style="font-size:10px; margin:0 2px;">${icon}</span>${parsedMsg}`;
+
         if (monitorLogDiv) {
-            monitorLogDiv.innerText = monitorLogs.join('\n');
+            monitorLogDiv.appendChild(logItem);
+            while (monitorLogDiv.children.length > maxLogLines) {
+                monitorLogDiv.removeChild(monitorLogDiv.firstChild);
+            }
             monitorLogDiv.scrollTop = monitorLogDiv.scrollHeight;
         }
     }
@@ -2310,26 +2327,38 @@
     }
 
     async function startWebSerial() {
-        if (!('serial' in navigator)) {
-            alert('Web Serial API is not supported in this browser.');
+        if (!navigator.serial) {
+            alert("이 브라우저(또는 HTTP 환경)에서는 Web Serial API를 지원하지 않습니다.\nHTTPS 환경이나 크롬/엣지 브라우저를 사용해 주세요.");
             return;
         }
         try {
             if (serialPort) {
+                if (serialValidationTimer) clearTimeout(serialValidationTimer);
                 if (serialReader) {
                     await serialReader.cancel();
                 }
-                await serialPort.close();
-                serialPort = null;
-                webSerialBtn.innerText = 'USB \uc9c1\uc811 \uc5f0\uacb0 (Web Serial)';
-                addLog('[Serial] Closed');
                 return;
             }
 
             serialPort = await navigator.serial.requestPort();
             await serialPort.open({ baudRate: 115200 });
-            webSerialBtn.innerText = 'Disconnect USB';
+            webSerialBtn.innerText = '장치 연결 해제';
+            webSerialBtn.className = 'setup-btn btn-danger';
             addLog('[Serial] Port opened at 115200');
+            nodesListDiv.innerHTML = '<div style="color: #f39c12; font-weight: bold; text-align: center; padding: 20px;">⏳ 장치 확인 중...</div>';
+
+            let validDataReceived = false;
+            isSerialValidationFailed = false;
+            if (serialValidationTimer) clearTimeout(serialValidationTimer);
+            serialValidationTimer = setTimeout(async () => {
+                if (!validDataReceived && serialPort) {
+                    addLog('[Serial] Validation failed: No valid LoRa data received in 20 seconds.');
+                    isSerialValidationFailed = true;
+                    if (serialReader) {
+                        await serialReader.cancel();
+                    }
+                }
+            }, 20000);
 
             const textDecoder = new TextDecoderStream();
             const readableStreamClosed = serialPort.readable.pipeTo(textDecoder.writable);
@@ -2351,6 +2380,11 @@
                             try {
                                 const data = JSON.parse(line);
                                 handleNodeData(data);
+                                if (!validDataReceived) {
+                                    validDataReceived = true;
+                                    clearTimeout(serialValidationTimer);
+                                    nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                }
                                 continue;
                             } catch (e) {
                                 // Ignore json parse fail for console logs
@@ -2378,6 +2412,11 @@
                                         isLocal: !isRemote
                                     };
                                     handleNodeData(parsedNodeData);
+                                    if (!validDataReceived) {
+                                        validDataReceived = true;
+                                        clearTimeout(serialValidationTimer);
+                                        nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                    }
                                 }
                                 continue;
                             }
@@ -2406,6 +2445,11 @@
                                             isLocal: false
                                         };
                                         handleNodeData(parsedNodeData);
+                                        if (!validDataReceived) {
+                                            validDataReceived = true;
+                                            clearTimeout(serialValidationTimer);
+                                            nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                        }
                                     }
                                 }
                                 continue;
@@ -2414,11 +2458,37 @@
                     }
                 }
             }
-            serialReader.releaseLock();
         } catch (error) {
-            addLog(`[Serial] Error: ${error}`);
-            serialPort = null;
-            if (webSerialBtn) webSerialBtn.innerText = 'USB \uc9c1\uc811 \uc5f0\uacb0 (Web Serial)';
+            addLog(`[Serial] Error or Disconnected`);
+        } finally {
+            if (serialReader) {
+                try { serialReader.releaseLock(); } catch(e) {}
+            }
+            if (serialPort) {
+                try { await serialPort.close(); } catch(e) {}
+                serialPort = null;
+            }
+            if (webSerialBtn) {
+                webSerialBtn.innerText = 'USB 장치 연결';
+                webSerialBtn.className = 'setup-btn btn-primary';
+            }
+            if (nodesListDiv) {
+                if (isSerialValidationFailed) {
+                    nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">⚠️ LoRa 장비 응답 없음</div>';
+                } else {
+                    nodesListDiv.innerHTML = '<div style="color: #95a5a6; font-weight: bold; text-align: center; padding: 20px;">🔌 연결된 장치 없음</div>';
+                }
+            }
+            // Clear hardware data when disconnecting
+            for (const id in nodes) {
+                if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
+                if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
+                delete nodes[id];
+            }
+            for (let key in nodeCards) {
+                delete nodeCards[key];
+            }
+            addLog('[Serial] Closed');
         }
     }
 
