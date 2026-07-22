@@ -107,6 +107,9 @@
         /* ===== 레이어 관리 패널 ===== */
         #legendContainer { position: absolute; bottom: 20px; right: 20px; z-index: 1000; }
         .legend-box {
+            position: absolute;
+            bottom: calc(100% + 10px);
+            right: 0;
             background: var(--glass-bg);
             backdrop-filter: var(--glass-blur);
             -webkit-backdrop-filter: var(--glass-blur);
@@ -128,7 +131,6 @@
             cursor: pointer;
             text-align: center;
             font-weight: 600;
-            margin-bottom: 6px;
             transition: all 0.2s ease;
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
         }
@@ -153,6 +155,33 @@
             transition: border-color 0.15s;
         }
         .color-input:hover { border-color: var(--accent); }
+        .custom-file-upload {
+            background: #ffffff;
+            border: 1px solid #bdc3c7;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            cursor: pointer;
+            color: #2c3e50;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        .custom-file-upload:hover {
+            background: #ecf0f1;
+            border-color: #95a5a6;
+        }
+        .zoom-btn {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 3px 6px;
+            cursor: pointer;
+            border-radius: var(--radius-xs);
+            font-size: 10px;
+            font-weight: 600;
+            transition: all 0.15s ease;
+        }
+        .zoom-btn:hover { background: #2980b9; transform: translateY(-1px); }
         .toggle-btn {
             background: var(--warning);
             color: white;
@@ -162,7 +191,6 @@
             border-radius: var(--radius-xs);
             font-size: 10px;
             font-weight: 600;
-            margin-right: 4px;
             transition: all 0.15s ease;
         }
         .toggle-btn:hover { background: #d97706; transform: translateY(-1px); }
@@ -532,12 +560,17 @@
     <div id="legendContainer">
         <div class="legend-toggle" onclick="toggleLegend()">레이어 관리</div>
         <div id="legendBox" class="legend-box">
-            <!-- SHP 업로드 영역 통합 -->
+            <!-- 파일 업로드 영역 통합 -->
             <div style="margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px dashed #ccc;">
-                <label style="font-size: 13px; font-weight: bold; color: #2c3e50;">📁 SHP 파일 추가 (ZIP)</label><br>
-                <input type="file" id="fileInput" accept=".zip" multiple style="width:100%; margin-top:8px; font-size: 12px; cursor: pointer;" />
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <span style="font-size: 13px; font-weight: bold; color: #2c3e50;">📁 레이어 추가</span>
+                    <input type="file" id="fileInput" accept=".zip,.tif,.tiff" multiple style="display: none;" />
+                    <label for="fileInput" class="custom-file-upload">파일 선택</label>
+                </div>
+                <div style="font-size: 12px; color: #34495e; display: flex; align-items: center; gap: 4px;">
+                    <span style="color: #27ae60; font-weight: bold;">✔</span> SHP는 ZIP파일 압축 후 추가
+                </div>
             </div>
-            <div style="font-size: 13px; font-weight: bold; margin-bottom: 5px; color: #2c3e50;">기존 레이어</div>
             <div id="legendList"></div>
         </div>
     </div>
@@ -545,6 +578,9 @@
     <div id="map"></div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/proj4@2.9.0/dist/proj4.js"></script>
+    <script src="https://unpkg.com/georaster"></script>
+    <script src="https://unpkg.com/georaster-layer-for-leaflet@3.8.0/dist/georaster-layer-for-leaflet.min.js"></script>
     <script>
         let savedCenter = [37.01571, 128.27911];
         let savedZoom = 10;
@@ -559,7 +595,7 @@
             }
         } catch(e) {}
         
-        const map = L.map('map').setView(savedCenter, savedZoom);
+        const map = L.map('map', { maxZoom: 22 }).setView(savedCenter, savedZoom);
         
         map.on('moveend', function() {
             const center = map.getCenter();
@@ -633,17 +669,17 @@
         let measurePoints = { dist: [], area: [] };
         let measureShapes = { dist: null, area: null };
 
-        let currentBasemap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(map);
+        let currentBasemap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 22 }).addTo(map);
 
         const basemaps = {
-            'topo': { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', maxZoom: 17 },
-            'osm': { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19 },
-            'satellite': { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxZoom: 19 }
+            'topo': { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', maxNativeZoom: 17 },
+            'osm': { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', maxNativeZoom: 19 },
+            'satellite': { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxNativeZoom: 18 }
         };
 
         function changeBasemap(type) {
             if (currentBasemap) map.removeLayer(currentBasemap);
-            currentBasemap = L.tileLayer(basemaps[type].url, { maxZoom: basemaps[type].maxZoom }).addTo(map);
+            currentBasemap = L.tileLayer(basemaps[type].url, { maxNativeZoom: basemaps[type].maxNativeZoom, maxZoom: 22 }).addTo(map);
             currentBasemap.bringToBack();
         }
 
@@ -1755,6 +1791,10 @@
             orderedIds.forEach(id => {
                 if (!layers[id]) return;
                 const layer = layers[id].layer;
+                
+                // TIF (GeoRasterLayer) 등 eachLayer가 없는 레이어는 건너뛰기
+                if (typeof layer.eachLayer !== 'function') return;
+
                 layer.eachLayer(function(featureLayer) {
                     if (featureLayer.feature && featureLayer.feature.geometry) {
                         const geo = featureLayer.feature;
@@ -1799,60 +1839,124 @@
             if (!files || files.length === 0) return;
             
             Array.from(files).forEach(file => {
-                const fileName = file.name.replace('.zip', '');
+                const isTif = file.name.toLowerCase().endsWith('.tif') || file.name.toLowerCase().endsWith('.tiff');
+                const fileName = file.name;
+                
+                const id = "layer_" + layerCount++;
+                map.createPane(id);
+                
+                const item = document.createElement('div');
+                item.className = 'legend-item'; item.id = id;
+                item.innerHTML = `<div class="item-row"><span style="font-size:12px; color:#666;">⏳ ${fileName} 로딩중...</span></div>`;
+                document.getElementById('legendList').appendChild(item);
+                document.getElementById('legendBox').style.display = 'block';
+                updateAllLayersZIndex(); // 초기 순서 즉시 부여
+                
                 const reader = new FileReader();
                 reader.onload = function(event) {
-                    shp(event.target.result).then(geojson => {
-                        const id = "layer_" + layerCount++;
-                        const color = colors[layerCount % colors.length];
-                        
-                        let isPolygon = false;
-                        if (geojson.type === 'FeatureCollection' && geojson.features.length > 0) {
-                            const type = geojson.features[0].geometry.type;
-                            if (type === 'Polygon' || type === 'MultiPolygon') isPolygon = true;
-                        } else if (geojson.type === 'Feature' && geojson.geometry) {
-                            const type = geojson.geometry.type;
-                            if (type === 'Polygon' || type === 'MultiPolygon') isPolygon = true;
+                    const arrayBuffer = event.target.result;
+                    if (isTif) {
+                        try {
+                            if (typeof parseGeoraster === 'undefined') throw new Error("GeoRaster 라이브러리가 로드되지 않았습니다. 인터넷 연결을 확인해주세요.");
+                            if (typeof GeoRasterLayer === 'undefined') throw new Error("GeoRasterLayer 라이브러리가 로드되지 않았습니다.");
+
+                            parseGeoraster(arrayBuffer).then(georaster => {
+                                const newLayer = new GeoRasterLayer({
+                                    georaster: georaster,
+                                    opacity: 1.0,
+                                    resolution: 256,
+                                    pane: id
+                                }).addTo(map);
+                                
+                                layers[id] = { layer: newLayer, type: 'tif', name: fileName };
+                                
+                                item.innerHTML = `
+                                    <div class="item-row">
+                                        <span style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:140px; flex-grow:1;">${fileName}</span>
+                                        <div style="display: flex; gap: 4px; align-items: center;">
+                                            <button class="zoom-btn" onclick="zoomToLayer('${id}')" title="위치 찾기">🔍</button>
+                                            <button class="toggle-btn" onclick="toggleLayerVisibility('${id}', this)">숨기기</button>
+                                            <button class="del-btn" onclick="removeLayer('${id}')">삭제</button>
+                                        </div>
+                                    </div>
+                                    <div style="margin-top: 5px; display: flex; align-items: center; gap: 5px;">
+                                        <span style="font-size: 11px;">투명도</span>
+                                        <input type="range" class="opacity-slider" min="0" max="1" step="0.05" value="1" oninput="updateOpacity('${id}', this.value)" style="flex-grow: 1;">
+                                    </div>
+                                `;
+                                
+                                try {
+                                    if (newLayer.getBounds) map.fitBounds(newLayer.getBounds());
+                                } catch (e) { console.warn("Bounds 설정 실패", e); }
+                                
+                            }).catch(err => {
+                                console.error("GeoTIFF 프로미스 에러:", err);
+                                item.innerHTML = `<div class="item-row"><span style="font-size:12px; color:red;">❌ ${fileName} 로드 실패</span><button class="del-btn" onclick="removeLayer('${id}')">삭제</button></div>`;
+                            });
+                        } catch (syncErr) {
+                            console.error("GeoTIFF 동기 에러:", syncErr);
+                            item.innerHTML = `<div class="item-row"><span style="font-size:12px; color:red;">❌ ${fileName} 초기화 실패</span><button class="del-btn" onclick="removeLayer('${id}')">삭제</button></div>`;
                         }
+                    } else {
+                        shp(arrayBuffer).then(geojson => {
+                            const color = colors[layerCount % colors.length];
+                            let isPolygon = false;
+                            if (geojson.type === 'FeatureCollection' && geojson.features.length > 0) {
+                                const type = geojson.features[0].geometry.type;
+                                if (type === 'Polygon' || type === 'MultiPolygon') isPolygon = true;
+                            } else if (geojson.type === 'Feature' && geojson.geometry) {
+                                const type = geojson.geometry.type;
+                                if (type === 'Polygon' || type === 'MultiPolygon') isPolygon = true;
+                            }
 
-                        let defaultOpacity = isPolygon ? 0 : 0.3;
+                            let defaultOpacity = isPolygon ? 0 : 0.3;
 
-                        const newLayer = L.geoJSON(geojson, { 
-                            style: { color: color, weight: 2, fillOpacity: defaultOpacity }
-                        }).addTo(map);
-                        
-                    layers[id] = { layer: newLayer, color: color, name: fileName };
+                            const newLayer = L.geoJSON(geojson, { 
+                                style: { color: color, weight: 2, fillOpacity: defaultOpacity },
+                                pane: id
+                            }).addTo(map);
+                            
+                            layers[id] = { layer: newLayer, color: color, name: fileName, type: 'shp' };
 
-                    const item = document.createElement('div');
-                    item.className = 'legend-item'; item.id = id;
-                    
-                    let opacitySliderHtml = isPolygon ? `<input type="range" class="opacity-slider" min="0" max="1" step="0.1" value="0" oninput="updateOpacity('${id}', this.value)">` : '';
+                            let opacitySliderHtml = isPolygon ? `<span style="font-size: 11px; margin-left: 5px;">투명도</span><input type="range" class="opacity-slider" min="0" max="1" step="0.1" value="0" oninput="updateOpacity('${id}', this.value)" style="flex-grow: 1;">` : '';
 
-                    item.innerHTML = `
-                        <div class="item-row">
-                            <input type="color" class="color-input" value="${color}" oninput="updateColor('${id}', this.value)">
-                            <span style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:120px;">${fileName}</span>
-                            <div>
-                                <button class="toggle-btn" onclick="toggleLayerVisibility('${id}', this)">숨기기</button>
-                                <button class="del-btn" onclick="removeLayer('${id}')">삭제</button>
-                            </div>
-                        </div>
-                        ${opacitySliderHtml}
-                    `;
-                    document.getElementById('legendList').appendChild(item);
-                    document.getElementById('legendBox').style.display = 'block';
-                });
-            };
-            reader.readAsArrayBuffer(file);
+                            item.innerHTML = `
+                                <div class="item-row">
+                                    <span style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:140px; flex-grow:1;">${fileName.replace('.zip', '')}</span>
+                                    <div style="display: flex; gap: 4px; align-items: center;">
+                                        <button class="zoom-btn" onclick="zoomToLayer('${id}')" title="위치 찾기">🔍</button>
+                                        <button class="toggle-btn" onclick="toggleLayerVisibility('${id}', this)">숨기기</button>
+                                        <button class="del-btn" onclick="removeLayer('${id}')">삭제</button>
+                                    </div>
+                                </div>
+                                <div style="margin-top: 5px; display: flex; align-items: center; gap: 5px;">
+                                    <span style="font-size: 11px;">색상</span>
+                                    <input type="color" class="color-input" value="${color}" oninput="updateColor('${id}', this.value)" style="width: 20px; height: 20px; padding: 0; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                                    ${opacitySliderHtml}
+                                </div>
+                            `;
+                        }).catch(err => {
+                            item.innerHTML = `<div class="item-row"><span style="font-size:12px; color:red;">❌ ${fileName} 파싱 실패</span><button class="del-btn" onclick="removeLayer('${id}')">삭제</button></div>`;
+                        });
+                    }
+                };
+                reader.readAsArrayBuffer(file);
             });
             
             this.value = '';
         });
 
-        function updateColor(id, color) { if (layers[id]) { layers[id].layer.setStyle({ color: color }); layers[id].color = color; } }
-        function updateOpacity(id, val) { if (layers[id]) { layers[id].layer.setStyle({ fillOpacity: parseFloat(val) }); } }
+        function updateColor(id, color) { if (layers[id] && layers[id].type === 'shp') { layers[id].layer.setStyle({ color: color }); layers[id].color = color; } }
+        function updateOpacity(id, val) { 
+            if (layers[id]) { 
+                if (layers[id].type === 'tif' && layers[id].layer.setOpacity) {
+                    layers[id].layer.setOpacity(parseFloat(val));
+                } else if (layers[id].type === 'shp' || layers[id].layer.setStyle) {
+                    layers[id].layer.setStyle({ fillOpacity: parseFloat(val) }); 
+                }
+            } 
+        }
         
-        // 레이어 숨기기/보이기 토글 기능 추가
         function toggleLayerVisibility(id, btn) {
             if (layers[id]) {
                 if (map.hasLayer(layers[id].layer)) {
@@ -1867,11 +1971,37 @@
             }
         }
 
-        function removeLayer(id) { map.removeLayer(layers[id].layer); document.getElementById(id).remove(); delete layers[id]; }
+        function zoomToLayer(id) {
+            if (layers[id] && layers[id].layer) {
+                if (layers[id].bounds) {
+                    map.fitBounds(layers[id].bounds);
+                } else if (layers[id].layer.getBounds) {
+                    map.fitBounds(layers[id].layer.getBounds());
+                }
+            }
+        }
+
+        function removeLayer(id) { 
+            map.removeLayer(layers[id].layer); 
+            document.getElementById(id).remove(); 
+            delete layers[id]; 
+            const pane = map.getPane(id);
+            if (pane) pane.remove();
+        }
+
+        function updateAllLayersZIndex() {
+            const items = Array.from(document.getElementById('legendList').children);
+            items.forEach((item, index) => { 
+                if (layers[item.id]) {
+                    const zIndex = 500 - index;
+                    const pane = map.getPane(item.id);
+                    if (pane) pane.style.zIndex = zIndex;
+                } 
+            });
+        }
 
         new Sortable(document.getElementById('legendList'), { animation: 150, filter: 'input, button', preventOnFilter: false, onEnd: function() {
-            const order = Array.from(document.getElementById('legendList').children).reverse();
-            order.forEach(item => { if (layers[item.id]) layers[item.id].layer.bringToFront(); });
+            updateAllLayersZIndex();
         }});
     </script>
     <script>

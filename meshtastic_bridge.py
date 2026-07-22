@@ -461,7 +461,7 @@ async def main():
     try:
         # pythonw를 통해 CMD 창이 뜨지 않고 완벽한 백그라운드로 실행됨
         http_process = subprocess.Popen(
-            ["pythonw", "-m", "http.server", "8000"],
+            ["pythonw", "robust_server.py", "8000"],
             cwd=os.path.dirname(os.path.abspath(__file__)),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL
@@ -476,8 +476,8 @@ async def main():
 
     async def auto_shutdown_timer():
         try:
-            logger.info("No clients connected. Initiating 5 seconds shutdown countdown...")
-            await asyncio.sleep(5)
+            logger.info("No clients connected. Initiating 30 seconds shutdown countdown...")
+            await asyncio.sleep(30)
             logger.info("Shutdown countdown expired. Terminating services...")
             shutdown_event.set()
         except asyncio.CancelledError:
