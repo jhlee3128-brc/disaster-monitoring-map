@@ -1,13 +1,8 @@
-(function() {
-    let ws;
-    let wsUrl = localStorage.getItem('loraWsUrl') || 'ws://localhost:8765';
-    let shouldReconnect = true;
-    let reconnectTimeout = 1000;
-    let maxReconnectTimeout = 30000;
-    let wsRetryTimer = null;
+﻿(function() {
     let leafletMap = null; // Renamed to avoid shadowing the global 'map' instance variable
 
-    const nodes = {}; // id -> { marker, polyline, history: [], lastSeen, battery, snr, lat, lng, isLocal }
+    const nodes = {}; // id -> { marker, lastSeen, battery, snr, lat, lng, isLocal }
+    const nodeCards = {}; // id -> { spanBat, spanSnr, spanTime, spanCoords, inputLat, inputLng, coordEditRow }
     const nodeSettings = JSON.parse(localStorage.getItem('loraNodeSettings') || '{}');
     
     const maxLogLines = 15;
@@ -15,17 +10,20 @@
 
     let serialPort = null;
     let serialReader = null;
+    let serialValidationTimer = null;
+    let isSerialValidationFailed = false;
 
     // DOM Elements
     let container, contentContainer;
     let tabNodes, tabMonitor, tabConn;
     let nodesListDiv;
     let monitorLogDiv;
-    let wsUrlInput, wsConnectBtn, wsDisconnectBtn, webSerialBtn;
-    let isPanelOpen = true;
+    let webSerialBtn;
+    let isPanelOpen = false;
 
-    // Dynamic style injection for tooltips (removes white background, adds bold black text with white text-shadow outline)
-    // Ensures clean bottom alignment without triangle arrow shapes, and cleans custom lora icon background
+    // ==========================================
+    // 🎨 UI/UX: 동적 CSS 스타일시트 주입 (말풍선 배경 투명화, 흰색 버퍼 테두리, 검정 폰트)
+    // ==========================================
     const style = document.createElement('style');
     style.innerHTML = `
         .custom-node-label {
@@ -36,14 +34,14 @@
             font-weight: bold !important;
             font-size: 13px !important;
             text-shadow: 
-                -2px -2px 0 #ffffff, 
-                 2px -2px 0 #ffffff, 
-                -2px  2px 0 #ffffff, 
-                 2px  2px 0 #ffffff,
-                -2px  0px   0 #ffffff,
-                 2px  0px   0 #ffffff,
-                 0px  -2px  0 #ffffff,
-                 0px   2px  0 #ffffff !important;
+                -1.5px -1.5px 0 #ffffff, 
+                 1.5px -1.5px 0 #ffffff, 
+                -1.5px  1.5px 0 #ffffff, 
+                 1.5px  1.5px 0 #ffffff,
+                -1.5px  0px   0 #ffffff,
+                 1.5px  0px   0 #ffffff,
+                 0px   -1.5px 0 #ffffff,
+                 0px    1.5px 0 #ffffff !important;
             white-space: nowrap !important;
         }
         .custom-node-label::before {
@@ -53,9 +51,6 @@
         .custom-lora-icon {
             background: transparent !important;
             border: none !important;
-        }
-        .custom-lora-icon, .custom-lora-icon * {
-            box-shadow: none !important;
         }
         .setup-card {
             background: #ffffff;
@@ -107,55 +102,102 @@
     `;
     document.head.appendChild(style);
 
-    // Overhauled Icon Types (7 agency categories with offline emojis)
+    // ==========================================
+    // 🎨 UI/UX: 7대 분류 기관 옵션 및 전용 이모지 매핑 개편
+    // ==========================================
     const iconTypes = {
+        'hq': { 
+            label: '\u26fa \uc9c0\ud718\ubcf8\ubd80', // ⛺ 지휘본부
+            emoji: '\u26fa' 
+        },
         'forest': { 
             label: '\ud83c\udf32 \uc0b0\ub9bc\uccad', // 🌲 산림청
-            getHtml: (color) => `<div style="display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;"><div style="font-size: 24px; line-height: 1;">\ud83c\udf32</div></div>`
+            emoji: '\ud83c\udf32' 
         },
         'fire': { 
             label: '\ud83d\ude92 \uc18c\ubc29\uccad', // 🚒 소방청
-            getHtml: (color) => `<div style="display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;"><div style="font-size: 24px; line-height: 1;">\ud83d\ude92</div></div>`
+            emoji: '\ud83d\ude92' 
         },
         'police': { 
-            label: '\ud83d\ude93 \uacbd\ucc32', // 🚓 경찰
-            getHtml: (color) => `<div style="display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;"><div style="font-size: 24px; line-height: 1;">\ud83d\ude93</div></div>`
+            label: '\ud83d\ude93 \uacbd\ucc30', // 🚓 경찰
+            emoji: '\ud83d\ude93' 
         },
         'military': { 
             label: '\ud83e\ude96 \uad6d\uad70', // 🪖 국군
-            getHtml: (color) => `<div style="display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;"><div style="font-size: 24px; line-height: 1;">\ud83e\ude96</div></div>`
+            emoji: '\ud83e\ude96' 
         },
         'gov': { 
             label: '\ud83c\udfe2 \uc9c0\uc790\uccb4', // 🏢 지자체
-            getHtml: (color) => `<div style="display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;"><div style="font-size: 24px; line-height: 1;">\ud83c\udfe2</div></div>`
+            emoji: '\ud83c\udfe2' 
         },
         'park': { 
             label: '\u26f0\ufe0f \uad6d\ub9bd\uacf5\uc6d0', // ⛰️ 국립공원
-            getHtml: (color) => `<div style="display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;"><div style="font-size: 24px; line-height: 1;">\u26f0\ufe0f</div></div>`
+            emoji: '\u26f0\ufe0f' 
         },
-        'dot': { 
+        'other': { 
             label: '\ud83d\udd34 \uae30\ud0c0', // 🔴 기타
-            getHtml: (color) => `<div style="background-color: ${color}; width: 14px; height: 14px; border: 2.5px solid #ffffff; border-radius: 50%;"></div>` 
+            emoji: '\ud83d\udd34' 
         }
     };
 
-    // QA & Integration Comment:
-    // This init() function resolves the global Leaflet map instance ('map') and binds it locally to 'leafletMap'.
-    // The entire lora_tracker.js runs in an IIFE closure, meaning local variables are isolated.
-    // By using 'leafletMap' as the reference variable, we avoid shadowing or polluting the global 'map' namespace.
     function init() {
-        // Resolve Leaflet Map instance from global 'map' variable.
         if (typeof map !== 'undefined' && map && typeof map.addLayer === 'function') {
             leafletMap = map;
             buildUI();
-            addLog("[System] Leaflet Map instance captured successfully.");
+            addLog("[System] Leaflet Map instance captured successfully. (Ready for USB connection)");
         } else {
             setTimeout(init, 200);
         }
     }
 
+    function getPcNodes() {
+        try {
+            return JSON.parse(localStorage.getItem('loraPcNodes')) || {};
+        } catch(e) {
+            return {};
+        }
+    }
+
+    function setPcNode(id, state) {
+        const pcNodes = getPcNodes();
+        if (state) pcNodes[id] = true;
+        else delete pcNodes[id];
+        localStorage.setItem('loraPcNodes', JSON.stringify(pcNodes));
+    }
+
     function saveSettings() {
         localStorage.setItem('loraNodeSettings', JSON.stringify(nodeSettings));
+    }
+
+    function getDragAfterElement(container, y) {
+        const draggableElements = [...container.querySelectorAll('.modern-node-card:not(.dragging)')];
+        return draggableElements.reduce((closest, child) => {
+            const box = child.getBoundingClientRect();
+            const offset = y - box.top - box.height / 2;
+            if (offset < 0 && offset > closest.offset) {
+                return { offset: offset, element: child };
+            } else {
+                return closest;
+            }
+        }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+    
+    function sortNodeCards() {
+        try {
+            const orderStr = localStorage.getItem('loraNodeOrder');
+            if (!orderStr) return;
+            const order = JSON.parse(orderStr);
+            const cards = [...nodesListDiv.querySelectorAll('.modern-node-card')];
+            cards.sort((a, b) => {
+                const idxA = order.indexOf(a.dataset.nodeId);
+                const idxB = order.indexOf(b.dataset.nodeId);
+                if (idxA === -1 && idxB === -1) return 0;
+                if (idxA === -1) return 1;
+                if (idxB === -1) return -1;
+                return idxA - idxB;
+            });
+            cards.forEach(c => nodesListDiv.appendChild(c));
+        } catch(e) {}
     }
 
     function buildUI() {
@@ -163,7 +205,7 @@
         container = document.createElement('div');
         container.style.position = 'absolute';
         container.style.top = '10px';
-        container.style.right = '50px'; // 우측 상단 다른 버튼들과 조화로운 위치
+        container.style.right = '20px'; // 레이어 관리 버튼과 동일한 우측 정렬 유지
         container.style.zIndex = '1000';
         container.style.display = 'flex';
         container.style.flexDirection = 'column';
@@ -173,25 +215,17 @@
         const toggleBtn = document.createElement('div');
         toggleBtn.className = 'panel-toggle';
         toggleBtn.innerHTML = '&#x1F4E1; LoRa Monitor';
-        toggleBtn.style.backgroundColor = '#2c3e50'; // 세련된 다크 네이비
+        toggleBtn.style.backgroundColor = '#475e78';
         toggleBtn.style.color = '#fff';
-        toggleBtn.style.padding = '0 15px';
-        toggleBtn.style.height = '32px';
-        toggleBtn.style.lineHeight = '32px';
-        toggleBtn.style.borderRadius = '5px';
-        toggleBtn.style.cursor = 'pointer';
-        toggleBtn.style.fontWeight = 'bold';
-        toggleBtn.style.fontSize = '13px';
-        toggleBtn.style.textAlign = 'center';
+        toggleBtn.style.minWidth = '90px';
         toggleBtn.style.boxSizing = 'border-box';
-        toggleBtn.style.transition = 'background 0.3s';
 
         // 3. 패널 박스 (기존의 하얀 바탕 내용물 창)
         const panelBox = document.createElement('div');
         panelBox.className = 'panel-box lora-panel';
         panelBox.style.backgroundColor = '#fff';
         panelBox.style.padding = '10px';
-        panelBox.style.borderRadius = '5px';
+        panelBox.style.borderRadius = '8px';
         panelBox.style.boxShadow = '0 0 10px rgba(0,0,0,0.2)';
         panelBox.style.width = '320px';
         panelBox.style.maxHeight = '80vh';
@@ -205,11 +239,11 @@
         toggleBtn.onclick = () => {
             isPanelOpen = !isPanelOpen;
             panelBox.style.display = isPanelOpen ? 'flex' : 'none';
-            toggleBtn.style.backgroundColor = isPanelOpen ? 'orange' : '#2c3e50';
+            toggleBtn.style.backgroundColor = isPanelOpen ? '#f59e0b' : '#475e78';
         };
 
         // 초기 색상 설정
-        toggleBtn.style.backgroundColor = isPanelOpen ? 'orange' : '#2c3e50';
+        toggleBtn.style.backgroundColor = isPanelOpen ? '#f59e0b' : '#475e78';
 
         container.appendChild(toggleBtn);
         container.appendChild(panelBox);
@@ -235,7 +269,6 @@
         tabHeader.appendChild(btnConn);
         contentContainer.appendChild(tabHeader);
 
-        // Tabs Content
         tabNodes = document.createElement('div');
         tabNodes.style.flex = '1';
         tabNodes.style.overflowY = 'auto';
@@ -255,124 +288,61 @@
         contentContainer.appendChild(tabMonitor);
         contentContainer.appendChild(tabConn);
 
-        // --- Tab: Nodes ---
         nodesListDiv = document.createElement('div');
-        nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 LoRa 미연결</div>';
+        nodesListDiv.innerHTML = '<div style="color: #95a5a6; font-weight: bold; text-align: center; padding: 20px;">🔌 연결된 장치 없음</div>';
         tabNodes.appendChild(nodesListDiv);
 
-        // --- Tab: Monitor ---
-        monitorLogDiv = document.createElement('pre');
+        nodesListDiv.addEventListener('dragover', e => {
+            e.preventDefault();
+            const afterElement = getDragAfterElement(nodesListDiv, e.clientY);
+            const draggable = document.querySelector('.modern-node-card.dragging');
+            if (draggable) {
+                if (afterElement == null) {
+                    nodesListDiv.appendChild(draggable);
+                } else {
+                    nodesListDiv.insertBefore(draggable, afterElement);
+                }
+            }
+        });
+
+        monitorLogDiv = document.createElement('div');
         monitorLogDiv.style.backgroundColor = '#1e1e1e';
-        monitorLogDiv.style.color = '#00ff00';
-        monitorLogDiv.style.padding = '5px';
-        monitorLogDiv.style.borderRadius = '3px';
+        monitorLogDiv.style.padding = '10px';
+        monitorLogDiv.style.borderRadius = '5px';
         monitorLogDiv.style.overflowY = 'auto';
-        monitorLogDiv.style.fontSize = '12px';
         monitorLogDiv.style.minHeight = '200px';
-        monitorLogDiv.style.whiteSpace = 'pre-wrap';
-        monitorLogDiv.style.wordBreak = 'break-all';
+        monitorLogDiv.style.maxHeight = '300px';
+        monitorLogDiv.style.display = 'flex';
+        monitorLogDiv.style.flexDirection = 'column';
         tabMonitor.appendChild(monitorLogDiv);
 
-        // --- Tab: Connection ---
         const connWrapper = document.createElement('div');
         connWrapper.style.display = 'flex';
         connWrapper.style.flexDirection = 'column';
         connWrapper.style.gap = '10px';
 
-        // Card 1: 기본 모니터링 모드
-        const card1 = document.createElement('div');
-        card1.className = 'setup-card';
+        const card = document.createElement('div');
+        card.className = 'setup-card';
         
-        const title1 = document.createElement('h4');
-        title1.innerText = '기본 모니터링 모드 (권장)';
+        const title = document.createElement('h4');
+        title.innerText = 'LoRa 장치 연결';
         
-        const desc1 = document.createElement('p');
-        desc1.innerText = '백그라운드 통신 프로그램을 통해 안정적으로 로라(LoRa) 단말기 데이터를 수신합니다.';
-        
-        const details = document.createElement('details');
-        details.className = 'advanced-settings';
-        const summary = document.createElement('summary');
-        summary.innerText = '서버 주소 설정 (고급)';
-        const urlInputWrapper = document.createElement('div');
-        urlInputWrapper.style.marginTop = '8px';
-        
-        const wsLabel = document.createElement('label');
-        wsLabel.innerText = 'WebSocket URL:';
-        wsLabel.style.fontSize = '12px';
-        wsUrlInput = document.createElement('input');
-        wsUrlInput.type = 'text';
-        wsUrlInput.value = wsUrl;
-        wsUrlInput.style.width = '100%';
-        wsUrlInput.style.boxSizing = 'border-box';
-        wsUrlInput.style.marginTop = '4px';
-        wsUrlInput.style.padding = '4px';
-        
-        urlInputWrapper.appendChild(wsLabel);
-        urlInputWrapper.appendChild(wsUrlInput);
-        details.appendChild(summary);
-        details.appendChild(urlInputWrapper);
-
-        wsConnectBtn = document.createElement('button');
-        wsConnectBtn.innerText = '🟢 통신 시작';
-        wsConnectBtn.className = 'setup-btn btn-primary';
-        
-        wsDisconnectBtn = document.createElement('button');
-        wsDisconnectBtn.innerText = '🔴 통신 중단';
-        wsDisconnectBtn.className = 'setup-btn btn-danger';
-        wsDisconnectBtn.style.display = 'none';
-
-        wsConnectBtn.onclick = () => {
-            wsUrl = wsUrlInput.value;
-            localStorage.setItem('loraWsUrl', wsUrl);
-            shouldReconnect = true;
-            reconnectTimeout = 1000;
-            connectWs();
-            wsConnectBtn.style.display = 'none';
-            wsDisconnectBtn.style.display = 'flex';
-        };
-
-        wsDisconnectBtn.onclick = () => {
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({action: "stop_monitor"}));
-                shouldReconnect = false;
-                ws.close();
-            }
-            wsConnectBtn.style.display = 'flex';
-            wsDisconnectBtn.style.display = 'none';
-            nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 LoRa 미연결</div>';
-        };
-
-        card1.appendChild(title1);
-        card1.appendChild(desc1);
-        card1.appendChild(details);
-        card1.appendChild(wsConnectBtn);
-        card1.appendChild(wsDisconnectBtn);
-
-        // Card 2: 브라우저 직접 연결 (예비용)
-        const card2 = document.createElement('div');
-        card2.className = 'setup-card';
-        
-        const title2 = document.createElement('h4');
-        title2.innerText = '브라우저 직접 연결 (예비용)';
-        
-        const desc2 = document.createElement('p');
-        desc2.innerText = '통신 프로그램 장애 시, 웹 브라우저에서 직접 USB 포트를 열어 비상 수신을 진행합니다.';
+        const desc = document.createElement('p');
+        desc.innerText = '컴퓨터에 연결된 LoRa USB 장치(COM 포트)를 선택하여 통신을 시작합니다.';
         
         webSerialBtn = document.createElement('button');
-        webSerialBtn.innerText = '🔌 USB 장치 선택';
-        webSerialBtn.className = 'setup-btn btn-secondary';
+        webSerialBtn.innerText = 'USB 장치 연결';
+        webSerialBtn.className = 'setup-btn btn-primary';
         webSerialBtn.onclick = startWebSerial;
 
-        card2.appendChild(title2);
-        card2.appendChild(desc2);
-        card2.appendChild(webSerialBtn);
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(webSerialBtn);
 
-        connWrapper.appendChild(card1);
-        connWrapper.appendChild(card2);
+        connWrapper.appendChild(card);
 
         tabConn.appendChild(connWrapper);
 
-        // Tab Switching Logic
         function createTabBtn(text, active) {
             const btn = document.createElement('div');
             btn.innerText = text;
@@ -398,104 +368,79 @@
             return btn;
         }
 
-        document.body.appendChild(container);
-    }
-
-    // --- WebSocket Logic ---
-    function connectWs() {
-        if (wsRetryTimer) clearTimeout(wsRetryTimer);
-        try {
-            ws = new WebSocket(wsUrl);
-            ws.onopen = () => {
-                reconnectTimeout = 1000; // reset backoff
-                addLog(`[WS] Connected to ${wsUrl}`);
-                ws.send(JSON.stringify({action: "start_monitor"}));
-            };
-            ws.onmessage = (event) => {
-                addLog(event.data);
-                try {
-                    const data = JSON.parse(event.data);
-                    if (data && data.type === 'status') {
-                        if (data.hardware_connected === false) {
-                            // Hardware disconnected: Clear map and UI
-                            for (const id in nodes) {
-                                if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
-                                if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
-                                delete nodes[id];
-                            }
-                            if (nodesListDiv) {
-                                nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 COM 포트 미연결 (로라 장비 없음)</div>';
-                            }
-                            // Clean up nodeCards mapping too
-                            for (let key in nodeCards) {
-                                delete nodeCards[key];
-                            }
-                        } else {
-                            // Hardware connected: clear the alert if there is one
-                            if (nodesListDiv && nodesListDiv.innerHTML.includes('COM 포트 미연결')) {
-                                nodesListDiv.innerHTML = '';
-                            }
-                        }
-                        return;
-                    }
-
-                    // Hardware connected: clear the alert if there is one
-                    if (nodesListDiv && nodesListDiv.innerHTML.includes('COM 포트 미연결')) {
-                        nodesListDiv.innerHTML = '';
-                    }
-
-                    if (Array.isArray(data)) {
-                        data.forEach(node => handleNodeData(node));
-                    } else if (data && typeof data === 'object') {
-                        if (Array.isArray(data.nodes)) {
-                            data.nodes.forEach(node => handleNodeData(node));
-                        } else {
-                            handleNodeData(data);
-                        }
-                    }
-                } catch (e) {
-                    console.error("Invalid JSON:", e);
-                }
-            };
-            ws.onclose = () => {
-                if (!shouldReconnect) {
-                    if (wsConnectBtn) wsConnectBtn.style.display = 'flex';
-                    if (wsDisconnectBtn) wsDisconnectBtn.style.display = 'none';
-                }
-                addLog(`[WS] Disconnected`);
-                if (shouldReconnect) {
-                    addLog(`[WS] Reconnecting in ${reconnectTimeout/1000}s...`);
-                    wsRetryTimer = setTimeout(connectWs, reconnectTimeout);
-                    reconnectTimeout = Math.min(reconnectTimeout * 2, maxReconnectTimeout);
-                }
-            };
-            ws.onerror = (err) => {
-                addLog(`[WS] Error`);
-            };
-        } catch (e) {
-            addLog(`[WS] Error: ${e.message}`);
+        const mapWrapper = document.getElementById('map-wrapper');
+        if (mapWrapper) {
+            mapWrapper.appendChild(container);
+        } else {
+            document.body.appendChild(container);
         }
     }
+
 
     // --- Monitor Log Logic ---
     function addLog(msg) {
-        monitorLogs.push(`[${new Date().toLocaleTimeString()}] ${msg}`);
-        if (monitorLogs.length > maxLogLines) {
-            monitorLogs.shift();
+        let type = 'info';
+        let icon = '💬';
+        let parsedMsg = msg;
+
+        if (msg.includes('[WS]') || msg.includes('[Serial]') || msg.includes('[System]')) {
+            type = 'system';
+            icon = '🔗';
+        } else if (msg.includes('{"type": "status"')) {
+            type = 'system';
+            icon = '🔌';
+            if (msg.includes('"hardware_connected": false')) {
+                parsedMsg = '하드웨어 미연결 상태 감지';
+            } else {
+                parsedMsg = '하드웨어 연결 상태 감지됨';
+            }
+        } else if (msg === '[]' || msg.includes('"nodes": []')) {
+            // 빈 데이터는 너무 자주 와서 로그 창을 더럽히므로 무시
+            return;
+        } else if (msg.startsWith('{') || msg.startsWith('[')) {
+            type = 'data';
+            icon = '📍';
+            parsedMsg = '데이터 수신: ' + msg.substring(0, 50) + (msg.length > 50 ? '...' : '');
         }
+
+        const timeStr = new Date().toLocaleTimeString();
+        
+        const logItem = document.createElement('div');
+        logItem.style.padding = '3px 5px';
+        logItem.style.marginBottom = '2px';
+        logItem.style.borderRadius = '4px';
+        logItem.style.border = '1px solid #333';
+        logItem.style.fontSize = '12px';
+        logItem.style.wordBreak = 'break-all';
+        logItem.style.fontFamily = 'monospace';
+
+        if (type === 'system') {
+            logItem.style.color = '#8ab4f8';
+            logItem.style.backgroundColor = 'rgba(138, 180, 248, 0.1)';
+        } else if (type === 'data') {
+            logItem.style.color = '#81c995';
+            logItem.style.backgroundColor = 'rgba(129, 201, 149, 0.1)';
+        } else {
+            logItem.style.color = '#e8eaed';
+            logItem.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+        }
+
+        logItem.innerHTML = `<span style="color:#9aa0a6; font-size:10px;">[${timeStr}]</span> <span style="font-size:10px; margin:0 2px;">${icon}</span>${parsedMsg}`;
+
         if (monitorLogDiv) {
-            monitorLogDiv.innerText = monitorLogs.join('\n');
+            monitorLogDiv.appendChild(logItem);
+            while (monitorLogDiv.children.length > maxLogLines) {
+                monitorLogDiv.removeChild(monitorLogDiv.firstChild);
+            }
             monitorLogDiv.scrollTop = monitorLogDiv.scrollHeight;
         }
     }
 
-    // NMEA Coordinate conversion DDMM.MMMM -> Decimal Degree (DD.DDDD)
     function parseNmeaCoordinate(rawStr, isNegative) {
         if (!rawStr) return null;
         const dotIdx = rawStr.indexOf('.');
         if (dotIdx === -1) return null;
         
-        // The last 2 digits before the dot are Minutes, everything before is Degrees
         const minutesStart = Math.max(0, dotIdx - 2);
         const degStr = rawStr.substring(0, minutesStart);
         const minStr = rawStr.substring(minutesStart);
@@ -508,28 +453,39 @@
         return val;
     }
 
-    // --- Web Serial Logic (With Advanced Custom Parsing) ---
     async function startWebSerial() {
-        if (!('serial' in navigator)) {
-            alert('Web Serial API is not supported in this browser.');
+        if (!navigator.serial) {
+            alert("이 브라우저(또는 HTTP 환경)에서는 Web Serial API를 지원하지 않습니다.\nHTTPS 환경이나 크롬/엣지 브라우저를 사용해 주세요.");
             return;
         }
         try {
             if (serialPort) {
+                if (serialValidationTimer) clearTimeout(serialValidationTimer);
                 if (serialReader) {
                     await serialReader.cancel();
                 }
-                await serialPort.close();
-                serialPort = null;
-                webSerialBtn.innerText = 'USB \uc9c1\uc811 \uc5f0\uacb0 (Web Serial)';
-                addLog('[Serial] Closed');
                 return;
             }
 
             serialPort = await navigator.serial.requestPort();
             await serialPort.open({ baudRate: 115200 });
-            webSerialBtn.innerText = 'Disconnect USB';
+            webSerialBtn.innerText = '장치 연결 해제';
+            webSerialBtn.className = 'setup-btn btn-danger';
             addLog('[Serial] Port opened at 115200');
+            nodesListDiv.innerHTML = '<div style="color: #f39c12; font-weight: bold; text-align: center; padding: 20px;">⏳ 장치 확인 중...</div>';
+
+            let validDataReceived = false;
+            isSerialValidationFailed = false;
+            if (serialValidationTimer) clearTimeout(serialValidationTimer);
+            serialValidationTimer = setTimeout(async () => {
+                if (!validDataReceived && serialPort) {
+                    addLog('[Serial] Validation failed: No valid LoRa data received in 20 seconds.');
+                    isSerialValidationFailed = true;
+                    if (serialReader) {
+                        await serialReader.cancel();
+                    }
+                }
+            }, 20000);
 
             const textDecoder = new TextDecoderStream();
             const readableStreamClosed = serialPort.readable.pipeTo(textDecoder.writable);
@@ -542,22 +498,25 @@
                 if (value) {
                     buffer += value;
                     let lines = buffer.split('\n');
-                    buffer = lines.pop(); // keep remainder
+                    buffer = lines.pop();
                     for (let line of lines) {
                         line = line.trim();
                         if (line) {
                             addLog(`[Serial] ${line}`);
                             
-                            // 1. Try parsing JSON format
                             try {
                                 const data = JSON.parse(line);
                                 handleNodeData(data);
+                                if (!validDataReceived) {
+                                    validDataReceived = true;
+                                    clearTimeout(serialValidationTimer);
+                                    nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                }
                                 continue;
                             } catch (e) {
-                                // Fall through to custom text parsers
+                                // Ignore json parse fail for console logs
                             }
 
-                            // 2. Parse Meshtastic Console Position Log (Scaled 1e7 Integers)
                             if (line.includes("updatePosition")) {
                                 const isRemote = line.includes("REMOTE") || !line.includes("LOCAL");
                                 const nodeMatch = line.match(/node=(0x[0-9a-fA-F]+|[0-9a-fA-F]+)/);
@@ -580,11 +539,15 @@
                                         isLocal: !isRemote
                                     };
                                     handleNodeData(parsedNodeData);
+                                    if (!validDataReceived) {
+                                        validDataReceived = true;
+                                        clearTimeout(serialValidationTimer);
+                                        nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                    }
                                 }
                                 continue;
                             }
 
-                            // 3. Parse NMEA Waypoint Location ($xxWPL) Sent by remote nodes
                             if (line.startsWith("$") && (line.includes("WPL") || line.includes("wpl"))) {
                                 const parts = line.split(',');
                                 if (parts.length >= 6) {
@@ -609,6 +572,11 @@
                                             isLocal: false
                                         };
                                         handleNodeData(parsedNodeData);
+                                        if (!validDataReceived) {
+                                            validDataReceived = true;
+                                            clearTimeout(serialValidationTimer);
+                                            nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                        }
                                     }
                                 }
                                 continue;
@@ -617,21 +585,65 @@
                     }
                 }
             }
-            serialReader.releaseLock();
         } catch (error) {
-            addLog(`[Serial] Error: ${error}`);
-            serialPort = null;
-            if (webSerialBtn) webSerialBtn.innerText = 'USB \uc9c1\uc811 \uc5f0\uacb0 (Web Serial)';
+            addLog(`[Serial] Error or Disconnected`);
+        } finally {
+            if (serialReader) {
+                try { serialReader.releaseLock(); } catch(e) {}
+            }
+            if (serialPort) {
+                try { await serialPort.close(); } catch(e) {}
+                serialPort = null;
+            }
+            if (webSerialBtn) {
+                webSerialBtn.innerText = 'USB 장치 연결';
+                webSerialBtn.className = 'setup-btn btn-primary';
+            }
+            if (nodesListDiv) {
+                if (isSerialValidationFailed) {
+                    nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">⚠️ LoRa 장비 응답 없음</div>';
+                } else {
+                    nodesListDiv.innerHTML = '<div style="color: #95a5a6; font-weight: bold; text-align: center; padding: 20px;">🔌 연결된 장치 없음</div>';
+                }
+            }
+            // Clear hardware data when disconnecting
+            for (const id in nodes) {
+                if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
+                if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
+                delete nodes[id];
+            }
+            for (let key in nodeCards) {
+                delete nodeCards[key];
+            }
+            addLog('[Serial] Closed');
         }
     }
 
+    // ==========================================
+    // 🎨 UI/UX: 노드 마커 그리기 (점 흔적을 완전 소거하고 깔끔한 이모지만 표출)
+    // ==========================================
     function updateMarkerIcon(id) {
         if (!nodes[id] || !nodes[id].marker) return;
         const settings = nodeSettings[id];
-        const type = settings.iconType || 'dot';
+        const type = settings.iconType || 'other';
         const color = settings.color || '#ff0000';
+        const emoji = iconTypes[type] ? iconTypes[type].emoji : '\ud83d\udd34';
         
-        const htmlContent = iconTypes[type] ? iconTypes[type].getHtml(color) : iconTypes['dot'].getHtml(color);
+        let htmlContent = '';
+        if (emoji === '\ud83d\udd34') { // 🔴 기타 옵션은 기존의 동적 컬러 도트 출력
+            htmlContent = `
+            <div style="position: relative; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;">
+                <div class="lora-pulse-ring" style="background-color: ${color}; width: 14px; height: 14px;"></div>
+                <div style="background-color: ${color}; width: 14px; height: 14px; border: 2.5px solid #ffffff; border-radius: 50%; box-shadow: 0 0 6px rgba(0, 0, 0, 0.45); position: relative; z-index: 2;"></div>
+            </div>`;
+        } else {
+            // 다른 6대 공공기관 분류는 앵커 점 없이 오직 깨끗한 본연의 이모지만 표출
+            htmlContent = `
+            <div style="position: relative; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;">
+                <div class="lora-pulse-ring" style="background-color: ${color}; width: 20px; height: 20px;"></div>
+                <div style="font-size: 24px; filter: drop-shadow(0px 0px 3px rgba(0,0,0,0.5)); position: relative; z-index: 2;">${emoji}</div>
+            </div>`;
+        }
         
         const customIcon = L.divIcon({
             className: 'custom-lora-icon',
@@ -643,24 +655,20 @@
         nodes[id].marker.setIcon(customIcon);
     }
 
-    // --- Data Handling & Rendering (Includes Draggable PC connection local nodes) ---
     function handleNodeData(data) {
         try {
             const id = data.id || data.nodeId;
             if (!id) return;
 
-            // Parse coordinates from any schema
             let lat = parseFloat(data.lat !== undefined ? data.lat : data.latitude);
             let lng = parseFloat(data.lng !== undefined ? data.lng : (data.lon !== undefined ? data.lon : data.longitude));
 
-            // Support coordinates from nested objects if flat lat/lng is missing
             if (isNaN(lat) || isNaN(lng)) {
                 const coord = data.current_coordinate || data.position || {};
                 lat = parseFloat(coord.lat !== undefined ? coord.lat : coord.latitude);
                 lng = parseFloat(coord.lng !== undefined ? coord.lng : (coord.lon !== undefined ? coord.lon : coord.longitude));
             }
 
-            // Coordinate scaling check (for 1e7 scaled integers)
             if (!isNaN(lat) && !isNaN(lng)) {
                 if (Math.abs(lat) > 90 || Math.abs(lng) > 180) {
                     if (Math.abs(lat) > 1000 || Math.abs(lng) > 1000) {
@@ -670,19 +678,19 @@
                 }
             }
 
-            const isLocal = data.isLocal === true || data.local === true || 
-                            String(id).toLowerCase().includes('local') || 
-                            String(id).toLowerCase().includes('router') || 
-                            String(id).toLowerCase().includes('madang');
+            // 👨💻 Core Logic: 로컬(PC) 및 게이트웨이 기기 탐지 (다중 지정 지원)
+            const pcNodes = getPcNodes();
+            const isLocal = !!pcNodes[id];
 
             if (!nodeSettings[id]) {
-                nodeSettings[id] = { displayName: data.name || `Node ${id}`, color: '#ff0000', iconType: 'dot' };
+                nodeSettings[id] = { displayName: data.name || `Node ${id}`, color: '#ff0000', iconType: 'other' };
                 saveSettings();
             }
             const settings = nodeSettings[id];
 
-            // If manual coordinates exist, they override telemetry coordinates
-            if (settings.manualLat !== undefined && settings.manualLng !== undefined && settings.manualLat !== null && settings.manualLng !== null) {
+            // 👨💻 Core Logic: 수동 설정 위경도 오버라이드 (PC 로컬 노드 한정)
+            // ⚠️ 핵심 보호: 일반 LoRa 노드는 절대 수동 좌표로 덮어쓰지 않음
+            if (isLocal && settings.manualLat !== undefined && settings.manualLng !== undefined && settings.manualLat !== null && settings.manualLng !== null) {
                 lat = parseFloat(settings.manualLat);
                 lng = parseFloat(settings.manualLng);
             }
@@ -692,75 +700,85 @@
 
             if (!nodes[id]) {
                 nodes[id] = {
-                    history: [],
                     marker: null,
-                    polyline: null
+                    isLocal: isLocal  // ⚠️ 카드 생성 전에 isLocal 먼저 설정
                 };
                 createNodeCard(id);
             }
+            nodes[id].isLocal = isLocal; // 매번 갱신 (기존 노드도 업데이트)
 
             if (shouldDrawOnMap && leafletMap) {
                 const latlng = [lat, lng];
                 if (!nodes[id].marker) {
+                    // 👨💻 Core Logic: 로컬 PC 노드인 경우 드래그 가능 옵션 부여
                     nodes[id].marker = L.marker(latlng, isLocal ? { draggable: true } : {}).addTo(leafletMap);
+                    
+                    // 🎨 UI/UX: 말풍선 제거 및 글자 아웃라인, 정중앙 하단 배치 적용
                     nodes[id].marker.bindTooltip(settings.displayName, { 
                         permanent: true, 
                         direction: 'bottom', 
                         className: 'custom-node-label',
-                        offset: [0, 16] 
+                        offset: [0, 8] 
                     });
                     updateMarkerIcon(id);
 
                     if (isLocal) {
-                        nodes[id].marker.on('dragend', function(event) {
-                            const marker = event.target;
-                            const position = marker.getLatLng();
-                            const dragLat = position.lat;
-                            const dragLng = position.lng;
+                        nodes[id].marker.dragging.enable();
+                        // 👨💻 Core Logic: 드래그 종료 시 좌표 업데이트 및 localStorage 영구 캐싱
+                        if (!nodes[id].dragBound) {
+                            nodes[id].marker.on('dragend', function(event) {
+                                const marker = event.target;
+                                const position = marker.getLatLng();
+                                const dragLat = position.lat;
+                                const dragLng = position.lng;
 
-                            nodes[id].lat = dragLat;
-                            nodes[id].lng = dragLng;
+                                nodes[id].lat = dragLat;
+                                nodes[id].lng = dragLng;
 
-                            nodeSettings[id].manualLat = dragLat;
-                            nodeSettings[id].manualLng = dragLng;
-                            saveSettings();
+                                nodeSettings[id].manualLat = dragLat;
+                                nodeSettings[id].manualLng = dragLng;
+                                saveSettings();
 
-                            if (nodeCards[id]) {
-                                if (nodeCards[id].latInput) nodeCards[id].latInput.value = dragLat.toFixed(6);
-                                if (nodeCards[id].lngInput) nodeCards[id].lngInput.value = dragLng.toFixed(6);
-                            }
-
-                            const lastHistoryPoint = nodes[id].history[nodes[id].history.length - 1];
-                            if (!lastHistoryPoint || lastHistoryPoint[0] !== dragLat || lastHistoryPoint[1] !== dragLng) {
-                                nodes[id].history.push([dragLat, dragLng]);
-                                if (nodes[id].history.length > 100) {
-                                    nodes[id].history.shift();
+                                // 대원 카드 폼 입력값 동기화
+                                if (nodeCards[id]) {
+                                    if (nodeCards[id].inputLat) nodeCards[id].inputLat.value = dragLat.toFixed(6);
+                                    if (nodeCards[id].inputLng) nodeCards[id].inputLng.value = dragLng.toFixed(6);
                                 }
-                            }
-                            if (nodes[id].polyline) {
-                                nodes[id].polyline.setLatLngs(nodes[id].history);
-                            }
 
-                            updateNodeCard(id, true, true);
-
-                            addLog(`[Drag] Node ${settings.displayName || id} moved to lat: ${dragLat.toFixed(6)}, lng: ${dragLng.toFixed(6)}`);
-                        });
+                                updateNodeCard(id, true, true);
+                                addLog(`[Drag] Node ${settings.displayName || id} moved to lat: ${dragLat.toFixed(6)}, lng: ${dragLng.toFixed(6)}`);
+                            });
+                            nodes[id].dragBound = true;
+                        }
+                    } else {
+                        nodes[id].marker.dragging.disable();
                     }
                 } else {
                     nodes[id].marker.setLatLng(latlng);
-                }
-
-                const lastHistoryPoint = nodes[id].history[nodes[id].history.length - 1];
-                if (!lastHistoryPoint || lastHistoryPoint[0] !== lat || lastHistoryPoint[1] !== lng) {
-                    nodes[id].history.push(latlng);
-                    if (nodes[id].history.length > 100) {
-                        nodes[id].history.shift();
+                    
+                    // 동적 isLocal 승격 시 드래그 기능 활성화
+                    if (isLocal) {
+                        if (nodes[id].marker.dragging) nodes[id].marker.dragging.enable();
+                        if (!nodes[id].dragBound) {
+                            nodes[id].marker.on('dragend', function(event) {
+                                const position = event.target.getLatLng();
+                                nodes[id].lat = position.lat;
+                                nodes[id].lng = position.lng;
+                                nodeSettings[id].manualLat = position.lat;
+                                nodeSettings[id].manualLng = position.lng;
+                                saveSettings();
+                                if (nodeCards[id]) {
+                                    if (nodeCards[id].inputLat) nodeCards[id].inputLat.value = position.lat.toFixed(6);
+                                    if (nodeCards[id].inputLng) nodeCards[id].inputLng.value = position.lng.toFixed(6);
+                                }
+                                updateNodeCard(id, true, true);
+                                addLog(`[Drag] Node ${settings.displayName || id} -> lat: ${position.lat.toFixed(6)}, lng: ${position.lng.toFixed(6)}`);
+                            });
+                            nodes[id].dragBound = true;
+                        }
+                    } else {
+                        if (nodes[id].marker.dragging) nodes[id].marker.dragging.disable();
                     }
-                }
-                if (!nodes[id].polyline) {
-                    nodes[id].polyline = L.polyline(nodes[id].history, { color: settings.color, weight: 2 }).addTo(leafletMap);
-                } else {
-                    nodes[id].polyline.setLatLngs(nodes[id].history);
                 }
             }
 
@@ -778,21 +796,44 @@
         }
     }
 
-    // --- Node List UI ---
-    const nodeCards = {};
     function createNodeCard(id) {
         const card = document.createElement('div');
-        card.className = 'legend-item';
-        card.style.border = '1px solid #eee';
-        card.style.padding = '8px';
-        card.style.marginBottom = '8px';
-        card.style.borderRadius = '4px';
+        card.className = 'modern-node-card';
+        card.dataset.nodeId = id;
+        card.draggable = true;
+        
+        card.addEventListener('dragstart', (e) => {
+            card.classList.add('dragging');
+        });
+        card.addEventListener('dragend', () => {
+            card.classList.remove('dragging');
+            const order = [...nodesListDiv.querySelectorAll('.modern-node-card')].map(c => c.dataset.nodeId);
+            localStorage.setItem('loraNodeOrder', JSON.stringify(order));
+        });
+
+        // 카드 클릭 시 해당 노드 위치로 지도 이동 (입력 요소 클릭 시 제외)
+        card.addEventListener('click', (e) => {
+            if (['INPUT', 'SELECT', 'BUTTON', 'LABEL'].includes(e.target.tagName)) return;
+            const n = nodes[id];
+            if (n && n.lat !== undefined && n.lng !== undefined && leafletMap) {
+                leafletMap.setView([n.lat, n.lng], 17);
+            }
+        });
 
         const header = document.createElement('div');
         header.style.display = 'flex';
         header.style.alignItems = 'center';
-        header.style.gap = '6px';
-        header.style.marginBottom = '5px';
+        header.style.justifyContent = 'space-between';
+        header.style.marginBottom = '8px';
+
+        const headerLeft = document.createElement('div');
+        headerLeft.style.display = 'flex';
+        headerLeft.style.alignItems = 'center';
+        headerLeft.style.gap = '6px';
+
+        const dragHandle = document.createElement('span');
+        dragHandle.className = 'drag-handle';
+        dragHandle.innerHTML = '&#9776;'; // ☰ icon
 
         const colorPicker = document.createElement('input');
         colorPicker.type = 'color';
@@ -802,29 +843,28 @@
         colorPicker.style.padding = '0';
         colorPicker.style.border = 'none';
         colorPicker.style.cursor = 'pointer';
+        colorPicker.style.backgroundColor = 'transparent';
         colorPicker.oninput = (e) => {
             const newColor = e.target.value;
             nodeSettings[id].color = newColor;
             saveSettings();
-            if (nodes[id].polyline) {
-                nodes[id].polyline.setStyle({ color: newColor });
-            }
             updateMarkerIcon(id);
         };
 
         const iconSelect = document.createElement('select');
         iconSelect.style.fontSize = '12px';
-        iconSelect.style.padding = '2px';
-        iconSelect.style.border = '1px solid #ccc';
-        iconSelect.style.borderRadius = '3px';
+        iconSelect.style.padding = '2px 4px';
+        iconSelect.style.border = '1px solid #e0e0e0';
+        iconSelect.style.borderRadius = '4px';
         iconSelect.style.outline = 'none';
         iconSelect.style.cursor = 'pointer';
+        iconSelect.style.backgroundColor = '#f9f9f9';
         
         for (let key in iconTypes) {
             const opt = document.createElement('option');
             opt.value = key;
             opt.innerText = iconTypes[key].label;
-            if (key === (nodeSettings[id].iconType || 'dot')) {
+            if (key === (nodeSettings[id].iconType || 'other')) {
                 opt.selected = true;
             }
             iconSelect.appendChild(opt);
@@ -839,10 +879,15 @@
         nameInput.type = 'text';
         nameInput.value = nodeSettings[id].displayName;
         nameInput.style.flex = '1';
+        nameInput.style.minWidth = '50px';
+        nameInput.style.width = '100%';
         nameInput.style.fontSize = '12px';
-        nameInput.style.padding = '2px 4px';
-        nameInput.style.border = '1px solid #ccc';
-        nameInput.style.borderRadius = '3px';
+        nameInput.style.padding = '3px 6px';
+        nameInput.style.border = '1px solid #e0e0e0';
+        nameInput.style.borderRadius = '4px';
+        nameInput.style.outline = 'none';
+        nameInput.onfocus = () => { nameInput.style.borderColor = '#9b59b6'; };
+        nameInput.onblur = () => { nameInput.style.borderColor = '#e0e0e0'; };
         nameInput.onchange = (e) => {
             const newName = e.target.value;
             nodeSettings[id].displayName = newName;
@@ -852,13 +897,24 @@
             }
         };
 
+        headerLeft.appendChild(dragHandle);
+        headerLeft.appendChild(colorPicker);
+        headerLeft.appendChild(iconSelect);
+        headerLeft.appendChild(nameInput);
+
         const delBtn = document.createElement('button');
-        delBtn.innerHTML = '&#x274C;'; // X icon
+        delBtn.innerHTML = '&times;'; // Subtle UI X
         delBtn.style.background = 'none';
         delBtn.style.border = 'none';
         delBtn.style.cursor = 'pointer';
-        delBtn.style.marginLeft = 'auto'; // Push to the right
-        delBtn.title = '노드 삭제';
+        delBtn.style.fontSize = '20px';
+        delBtn.style.fontWeight = 'bold';
+        delBtn.style.color = '#aaa';
+        delBtn.style.padding = '0 0 0 5px';
+        delBtn.style.lineHeight = '1';
+        delBtn.title = '노드 숨기기/삭제';
+        delBtn.onmouseenter = () => { delBtn.style.color = '#e74c3c'; };
+        delBtn.onmouseleave = () => { delBtn.style.color = '#aaa'; };
         delBtn.onclick = () => {
             if (nodes[id]) {
                 if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
@@ -875,10 +931,92 @@
             }
         };
 
-        header.appendChild(colorPicker);
-        header.appendChild(iconSelect);
-        header.appendChild(nameInput);
+        const pcAssignWrapper = document.createElement('div');
+        pcAssignWrapper.className = 'pc-toggle-wrapper';
+
+        const pcAssignLabelText = document.createElement('span');
+        pcAssignLabelText.className = 'pc-toggle-label';
+        pcAssignLabelText.innerText = '\uc218\ub3d9 \uc704\uce58 \uc870\uc815';
+
+        const switchLabel = document.createElement('label');
+        switchLabel.className = 'switch';
+
+        const pcAssignChk = document.createElement('input');
+        pcAssignChk.type = 'checkbox';
+        pcAssignChk.className = 'pc-checkbox';
+        pcAssignChk.id = `pc-chk-${id}`;
+        
+        const pcNodesInit = getPcNodes();
+        if (pcNodesInit[id]) {
+            pcAssignChk.checked = true;
+        }
+
+        pcAssignChk.onchange = (e) => {
+            if (e.target.checked) {
+                setPcNode(id, true);
+                nodes[id].isLocal = true;
+
+                if (nodes[id].marker) {
+                    if (nodes[id].marker.dragging) nodes[id].marker.dragging.enable();
+                    if (!nodes[id].dragBound) {
+                        nodes[id].marker.on('dragend', function(event) {
+                            const position = event.target.getLatLng();
+                            nodes[id].lat = position.lat;
+                            nodes[id].lng = position.lng;
+                            nodeSettings[id].manualLat = position.lat;
+                            nodeSettings[id].manualLng = position.lng;
+                            saveSettings();
+                            if (nodeCards[id]) {
+                                if (nodeCards[id].inputLat) nodeCards[id].inputLat.value = position.lat.toFixed(6);
+                                if (nodeCards[id].inputLng) nodeCards[id].inputLng.value = position.lng.toFixed(6);
+                            }
+                            updateNodeCard(id, true, true);
+                            addLog(`[Drag] Node ${nodeSettings[id].displayName || id} -> lat: ${position.lat.toFixed(6)}, lng: ${position.lng.toFixed(6)}`);
+                        });
+                        nodes[id].dragBound = true;
+                    }
+                }
+                if (nodeCards[id] && nodeCards[id].coordEditRow) {
+                    nodeCards[id].coordEditRow.style.display = 'flex';
+                }
+                updateNodeCard(id, true, true);
+            } else {
+                setPcNode(id, false);
+                nodes[id].isLocal = false;
+
+                if (nodes[id].marker && nodes[id].marker.dragging) {
+                    nodes[id].marker.dragging.disable();
+                }
+                if (nodeCards[id] && nodeCards[id].coordEditRow) {
+                    nodeCards[id].coordEditRow.style.display = 'none';
+                }
+                
+                delete nodeSettings[id].manualLat;
+                delete nodeSettings[id].manualLng;
+                saveSettings();
+                
+                updateNodeCard(id, true, true);
+            }
+        };
+
+        const slider = document.createElement('span');
+        slider.className = 'slider';
+
+        switchLabel.appendChild(pcAssignChk);
+        switchLabel.appendChild(slider);
+        
+        pcAssignWrapper.appendChild(pcAssignLabelText);
+        pcAssignWrapper.appendChild(switchLabel);
+
+        header.appendChild(headerLeft);
         header.appendChild(delBtn);
+        // header.appendChild(pcAssignWrapper); removed to avoid horizontal overflow
+
+        const bodyContainer = document.createElement('div');
+        bodyContainer.style.display = 'flex';
+        bodyContainer.style.justifyContent = 'space-between';
+        bodyContainer.style.alignItems = 'flex-end';
+        bodyContainer.style.marginTop = '4px';
 
         const stats = document.createElement('div');
         stats.style.fontSize = '12px';
@@ -899,147 +1037,94 @@
         stats.appendChild(spanTime);
         stats.appendChild(spanCoords);
 
+        bodyContainer.appendChild(stats);
+        bodyContainer.appendChild(pcAssignWrapper);
 
+        // ==========================================
+        // 👨💻 Core Logic: 수동 좌표 수정 인풋창 (PC 로컬 노드 전용 동적 렌더링)
+        // ==========================================
+        let inputLat = document.createElement('input');
+        let inputLng = document.createElement('input');
         const coordEditRow = document.createElement('div');
-        coordEditRow.style.display = 'flex';
+        coordEditRow.style.display = 'none'; // 기본: 숨김 (updateNodeCard에서 동적 표시)
         coordEditRow.style.gap = '4px';
         coordEditRow.style.marginTop = '6px';
         coordEditRow.style.alignItems = 'center';
 
-        const inputLat = document.createElement('input');
         inputLat.type = 'number';
         inputLat.id = `lat-input-${id}`;
         inputLat.step = '0.000001';
-        inputLat.placeholder = '위도'; // 위도
+        inputLat.placeholder = '\uc704\ub3c4'; // 위도
         inputLat.style.width = '75px';
         inputLat.style.fontSize = '11px';
         inputLat.style.padding = '2px';
         inputLat.style.border = '1px solid #ccc';
         inputLat.style.borderRadius = '3px';
 
-        const inputLng = document.createElement('input');
-        inputLng.type = 'number';
-        inputLng.id = `lng-input-${id}`;
-        inputLng.step = '0.000001';
-        inputLng.placeholder = '경도'; // 경도
-        inputLng.style.width = '85px';
-        inputLng.style.fontSize = '11px';
-        inputLng.style.padding = '2px';
-        inputLng.style.border = '1px solid #ccc';
-        inputLng.style.borderRadius = '3px';
+            inputLng = document.createElement('input');
+            inputLng.type = 'number';
+            inputLng.id = `lng-input-${id}`;
+            inputLng.step = '0.000001';
+            inputLng.placeholder = '\uacbd\ub3c4'; // 경도
+            inputLng.style.width = '85px';
+            inputLng.style.fontSize = '11px';
+            inputLng.style.padding = '2px';
+            inputLng.style.border = '1px solid #ccc';
+            inputLng.style.borderRadius = '3px';
 
-        if (nodes[id] && nodes[id].lat !== undefined && nodes[id].lat !== null) {
-            inputLat.value = parseFloat(nodes[id].lat).toFixed(6);
-        }
-        if (nodes[id] && nodes[id].lng !== undefined && nodes[id].lng !== null) {
-            inputLng.value = parseFloat(nodes[id].lng).toFixed(6);
-        }
-
-        const applyBtn = document.createElement('button');
-        applyBtn.innerText = '적용'; // 적용
-        applyBtn.style.fontSize = '11px';
-        applyBtn.style.padding = '2px 6px';
-        applyBtn.style.cursor = 'pointer';
-        applyBtn.style.border = '1px solid #ccc';
-        applyBtn.style.borderRadius = '3px';
-        applyBtn.style.backgroundColor = '#f8f9fa';
-
-        applyBtn.onclick = () => {
-            const valLat = parseFloat(inputLat.value);
-            const valLng = parseFloat(inputLng.value);
-            if (!isNaN(valLat) && !isNaN(valLng) && valLat >= -90 && valLat <= 90 && valLng >= -180 && valLng <= 180) {
-                // Save manually typed coordinates to settings
-                nodeSettings[id].manualLat = valLat;
-                nodeSettings[id].manualLng = valLng;
-                saveSettings();
-
-                nodes[id].lat = valLat;
-                nodes[id].lng = valLng;
-
-                const latlng = [valLat, valLng];
-                if (leafletMap) {
-                    const isLocalNode = nodes[id].isLocal;
-                    if (!nodes[id].marker) {
-                        nodes[id].marker = L.marker(latlng, isLocalNode ? { draggable: true } : {}).addTo(leafletMap);
-                        nodes[id].marker.bindTooltip(nodeSettings[id].displayName || id, { 
-                            permanent: true, 
-                            direction: 'bottom', 
-                            className: 'custom-node-label',
-                            offset: [0, 16] 
-                        });
-                        updateMarkerIcon(id);
-
-                        if (isLocalNode) {
-                            nodes[id].marker.on('dragend', function(event) {
-                                const marker = event.target;
-                                const position = marker.getLatLng();
-                                const dragLat = position.lat;
-                                const dragLng = position.lng;
-
-                                nodes[id].lat = dragLat;
-                                nodes[id].lng = dragLng;
-
-                                nodeSettings[id].manualLat = dragLat;
-                                nodeSettings[id].manualLng = dragLng;
-                                saveSettings();
-
-                                if (nodeCards[id]) {
-                                    if (nodeCards[id].inputLat) nodeCards[id].inputLat.value = dragLat.toFixed(6);
-                                    if (nodeCards[id].inputLng) nodeCards[id].inputLng.value = dragLng.toFixed(6);
-                                }
-
-                                const lastHistoryPoint = nodes[id].history[nodes[id].history.length - 1];
-                                if (!lastHistoryPoint || lastHistoryPoint[0] !== dragLat || lastHistoryPoint[1] !== dragLng) {
-                                    nodes[id].history.push([dragLat, dragLng]);
-                                    if (nodes[id].history.length > 100) {
-                                        nodes[id].history.shift();
-                                    }
-                                }
-                                if (nodes[id].polyline) {
-                                    nodes[id].polyline.setLatLngs(nodes[id].history);
-                                }
-
-                                updateNodeCard(id, true, true);
-
-                                addLog(`[Drag] Node ${nodeSettings[id].displayName || id} moved to lat: ${dragLat.toFixed(6)}, lng: ${dragLng.toFixed(6)}`);
-                            });
-                        }
-                    } else {
-                        nodes[id].marker.setLatLng(latlng);
-                    }
-
-                    const lastHistoryPoint = nodes[id].history[nodes[id].history.length - 1];
-                    if (!lastHistoryPoint || lastHistoryPoint[0] !== valLat || lastHistoryPoint[1] !== valLng) {
-                        nodes[id].history.push(latlng);
-                        if (nodes[id].history.length > 100) {
-                            nodes[id].history.shift();
-                        }
-                    }
-                    if (!nodes[id].polyline) {
-                        nodes[id].polyline = L.polyline(nodes[id].history, { color: nodeSettings[id].color || '#ff0000', weight: 2 }).addTo(leafletMap);
-                    } else {
-                        nodes[id].polyline.setLatLngs(nodes[id].history);
-                    }
-                }
-
-                addLog(`[Manual] Node ${nodeSettings[id].displayName || id} updated to lat: ${valLat.toFixed(6)}, lng: ${valLng.toFixed(6)}`);
-                updateNodeCard(id, true, true);
-            } else {
-                alert('위도(-90~90) 및 경도(-180~180)의 올바른 수치형을 입력하십시오.');
+            if (nodes[id] && nodes[id].lat !== undefined && nodes[id].lat !== null) {
+                inputLat.value = parseFloat(nodes[id].lat).toFixed(6);
             }
-        };
+            if (nodes[id] && nodes[id].lng !== undefined && nodes[id].lng !== null) {
+                inputLng.value = parseFloat(nodes[id].lng).toFixed(6);
+            }
 
-        coordEditRow.appendChild(inputLat);
-        coordEditRow.appendChild(inputLng);
-        coordEditRow.appendChild(applyBtn);
+            const applyBtn = document.createElement('button');
+            applyBtn.innerText = '\uc801\uc6a9'; // '적용'
+            applyBtn.style.fontSize = '11px';
+            applyBtn.style.padding = '2px 6px';
+            applyBtn.style.cursor = 'pointer';
+            applyBtn.style.border = '1px solid #ccc';
+            applyBtn.style.borderRadius = '3px';
+            applyBtn.style.backgroundColor = '#f8f9fa';
+
+            applyBtn.onclick = () => {
+                const valLat = parseFloat(inputLat.value);
+                const valLng = parseFloat(inputLng.value);
+                if (!isNaN(valLat) && !isNaN(valLng) && valLat >= -90 && valLat <= 90 && valLng >= -180 && valLng <= 180) {
+                    nodeSettings[id].manualLat = valLat;
+                    nodeSettings[id].manualLng = valLng;
+                    saveSettings();
+
+                    nodes[id].lat = valLat;
+                    nodes[id].lng = valLng;
+
+                    const latlng = [valLat, valLng];
+                    if (leafletMap) {
+                        if (nodes[id].marker) {
+                            nodes[id].marker.setLatLng(latlng);
+                        }
+                    }
+
+                    addLog(`[Manual] ${nodeSettings[id].displayName || id} -> lat: ${valLat.toFixed(6)}, lng: ${valLng.toFixed(6)}`);
+                    updateNodeCard(id, true, true);
+                } else {
+                    alert('\uc720\ud6a8\ud55c \uc704\ub3c4(-90~90) \ubc0f \uacbd\ub3c4(-180~180)\uc758 \uc62c\ubc14\ub978 \uc218\uce58\ud615\uc744 \uc785\ub825\ud558\uc2ed\uc2dc\uc624.');
+                }
+            };
+
+            coordEditRow.appendChild(inputLat);
+            coordEditRow.appendChild(inputLng);
+            coordEditRow.appendChild(applyBtn);
 
         card.appendChild(header);
-        card.appendChild(stats);
+        card.appendChild(bodyContainer);
         card.appendChild(coordEditRow);
 
         nodesListDiv.appendChild(card);
+        sortNodeCards();
 
-        nodeCards[id] = { cardDiv: card, spanBat, spanSnr, spanTime, spanCoords, inputLat, inputLng };
+        nodeCards[id] = { cardDiv: card, spanBat, spanSnr, spanTime, spanCoords, inputLat, inputLng, coordEditRow };
     }
 
     function updateNodeCard(id, hasValidCoords, shouldDrawOnMap) {
@@ -1051,9 +1136,11 @@
         
         let gpsStatusText = '';
         if (node.isLocal) {
-            gpsStatusText = '<span style="color:#9b59b6;font-weight:bold;">\ub85c\uceec(PC)</span>'; // 로컬(PC)
+            gpsStatusText = '<span style="color:#9b59b6;font-weight:bold;">\uc218\ub3d9 \uc704\uce58</span>'; // 수동 위치
+            if (card.coordEditRow) card.coordEditRow.style.display = 'flex';
         } else {
             gpsStatusText = shouldDrawOnMap ? '<span style="color:#2ecc71;font-weight:bold;">GPS \uc218\uc2e0</span>' : '<span style="color:#e74c3c;font-weight:bold;">GPS \ub300\uae30</span>';
+            if (card.coordEditRow) card.coordEditRow.style.display = 'none';
         }
         
         card.spanTime.innerHTML = `\uc2dc\uac04: ${node.lastSeen.toLocaleTimeString()} | ${gpsStatusText}`; // '시간:'
@@ -1062,7 +1149,6 @@
         
         if (hasValidCoords) {
             card.spanCoords.innerText = `\uc704\uce68: [${node.lat.toFixed(5)}, ${node.lng.toFixed(5)}]`; // '위치:'
-            // Sync values to coordinate text inputs if they are not active/focused
             if (card.inputLat && document.activeElement !== card.inputLat) {
                 card.inputLat.value = node.lat.toFixed(6);
             }
@@ -1093,7 +1179,174 @@
         }
     }, 30000);
 
-    // Start
+    // --- 💾 상황도 데이터 영구 보존 및 입출력 엔진 ---
+    let autoSaveSitTimer = null;
+    window.autoSaveSitData = function() {
+        if (autoSaveSitTimer) clearTimeout(autoSaveSitTimer);
+        autoSaveSitTimer = setTimeout(() => {
+            const dataToSave = [];
+            map.eachLayer(layer => {
+            if (layer.sitData) {
+                let latlngs;
+                if (layer.sitData.type === 'icon' || layer.sitData.type === 'text') {
+                    latlngs = layer.getLatLng();
+                } else if (layer.sitData.type === 'polygon') {
+                    latlngs = layer.getLatLngs()[0];
+                } else if (layer.sitData.type === 'line' || layer.sitData.type === 'solidLine' || layer.sitData.type === 'dashedLine') {
+                    latlngs = layer.getLatLngs();
+                }
+                
+                if(latlngs) {
+                    dataToSave.push({
+                        type: layer.sitData.type,
+                        props: layer.sitData.props,
+                        latlngs: latlngs
+                    });
+                }
+            }
+        });
+        localStorage.setItem('gps_sit_data', JSON.stringify(dataToSave));
+        }, 500); // 0.5초 디바운스 적용
+    };
+
+    window.startNewOperation = function() {
+        localStorage.removeItem('gps_sit_data');
+        window.clearSitDataSilently();
+        document.getElementById('welcomeOverlay').style.display = 'none';
+    };
+
+    window.loadPreviousOperation = function() {
+        document.getElementById('welcomeOverlay').style.display = 'none';
+        const savedData = localStorage.getItem('gps_sit_data');
+        if (savedData) {
+            try {
+                const dataArray = JSON.parse(savedData);
+                window.renderImportedSitData(dataArray);
+            } catch (e) { console.error("상황도 복구 실패", e); }
+        }
+    };
+
+    window.clearSitData = function() {
+        if(!confirm("정말 모든 상황도를 지우시겠습니까?")) return;
+        window.clearSitDataSilently();
+        window.autoSaveSitData();
+    };
+    
+    window.clearSitDataSilently = function() {
+        map.eachLayer(layer => {
+            if (layer.sitData) {
+                if (layer.sitDecorator) map.removeLayer(layer.sitDecorator);
+                map.removeLayer(layer);
+            }
+        });
+        if(typeof finishSitEdit === 'function') finishSitEdit();
+    };
+
+    window.renderImportedSitData = function(dataArray) {
+        window.clearSitDataSilently();
+        dataArray.forEach(data => {
+            let shape;
+            if (data.type === 'icon') {
+                shape = L.marker(data.latlngs, { icon: createIconMarker(data.props), draggable: true, pane: 'situationPane' }).addTo(map);
+            } else if (data.type === 'text') {
+                shape = L.marker(data.latlngs, { icon: createTextIcon(data.props), draggable: true, pane: 'situationPane' }).addTo(map);
+            } else if (data.type === 'polygon') {
+                let styleObj = { color: data.props.color, weight: data.props.weight, fillOpacity: data.props.opacity, pane: 'situationPane', dashArray: data.props.lineStyle === 'dashed' ? '10, 10' : '' };
+                shape = L.polygon(data.latlngs, styleObj).addTo(map);
+            } else if (data.type === 'line' || data.type === 'solidLine' || data.type === 'dashedLine') {
+                // 구버전 파일 완벽 호환(마이그레이션)
+                if (data.type === 'solidLine') { data.type = 'line'; data.props.lineType = '화선'; }
+                if (data.type === 'dashedLine') { data.type = 'line'; data.props.lineType = '대피로'; }
+                if (!data.props.lineType && data.props.lineStyle) {
+                    // 구버전 스타일을 적절한 lineType으로 매핑
+                    data.props.lineType = data.props.lineStyle === 'dashed' ? '대피로' : '화선';
+                }
+
+                let styleObj = getLineStyleObj(data.props.lineType, data.props.color, data.props.weight, data.props.lineStyle);
+                shape = L.polyline(data.latlngs, styleObj).addTo(map);
+            }
+            if(shape) {
+                shape.sitData = { type: data.type, props: data.props };
+                bindSitEditEvent(shape);
+                if (data.type === 'line') renderLineDecorator(shape, data.props.lineType);
+                if(data.type === 'icon' || data.type === 'text') {
+                    shape.on('dragend', window.autoSaveSitData);
+                }
+            }
+        });
+    };
+
+    window.exportSituationFile = function() {
+        window.autoSaveSitData();
+        const savedData = localStorage.getItem('gps_sit_data');
+        if (!savedData || savedData === '[]') { alert("저장할 상황도가 없습니다."); return; }
+        const blob = new Blob([savedData], {type: "application/json"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const now = new Date();
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        const hh = String(now.getHours()).padStart(2, '0');
+        const min = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        const dateStr = `${yyyy}${mm}${dd}_${hh}${min}${ss}`;
+        a.download = `상황도 저장_${dateStr}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    window.importSituationFile = function(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const dataArray = JSON.parse(e.target.result);
+                window.renderImportedSitData(dataArray);
+                window.autoSaveSitData();
+                document.getElementById('welcomeOverlay').style.display = 'none';
+                alert("작업 파일 불러오기 성공!");
+            } catch (err) {
+                alert("잘못된 파일입니다.");
+            }
+        };
+        reader.readAsText(file);
+        event.target.value = ''; // Reset
+    };
+
+    window.addEventListener('load', () => {
+        try {
+            window.moveTo(0, 0);
+            window.resizeTo(screen.availWidth, screen.availHeight);
+        } catch(e) {}
+
+        let savedMap = localStorage.getItem('gps_sit_data');
+        let savedDash = localStorage.getItem('dash_auto_save_data');
+        let hasMap = savedMap && savedMap !== '[]';
+        let hasDash = savedDash && savedDash.length > 5 && savedDash !== '{}';
+        
+        // 팝업은 항상 띄우되, 저장된 데이터가 전혀 없으면 불러오기 버튼만 비활성화
+        if (!hasMap && !hasDash) {
+            const btn = document.getElementById('btnLoadPrevious');
+            if(btn) {
+                btn.disabled = true;
+                btn.innerText = "🟠 이전 작업 이어서 하기 (저장된 데이터 없음)";
+                btn.style.background = "#bdc3c7";
+                btn.style.cursor = "not-allowed";
+            }
+        } else if (!hasMap && hasDash) {
+            // 지도에 그린 객체(상황도)는 없고, 패널(대시보드) 텍스트 데이터만 있는 경우
+            // 이어서 하기를 허용해야 대시보드 데이터를 살릴 수 있으므로 활성화 상태 유지!
+            const btn = document.getElementById('btnLoadPrevious');
+            if(btn) {
+                // 버튼 텍스트만 살짝 변경해서 사용자에게 알려줌
+                btn.innerText = "🟠 대시보드 이어서 하기 (상황도 객체 없음)";
+            }
+        }
+    });
+
     if (document.readyState === 'complete') {
         init();
     } else {

@@ -1,4 +1,858 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LoRa 실시간 GPS 지도</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    <script src="https://unpkg.com/shpjs@latest/dist/shp.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.82);
+            --glass-border: rgba(255, 255, 255, 0.45);
+            --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+            --glass-blur: blur(14px);
+            --accent: #6366f1;       /* Indigo 500 */
+            --accent-hover: #818cf8; /* Indigo 400 */
+            --accent-deep: #4f46e5; /* Indigo 600 */
+            --danger: #ef4444;
+            --danger-hover: #f87171;
+            --success: #22c55e;
+            --success-hover: #4ade80;
+            --warning: #f59e0b;
+            --text-primary: #1e293b;   /* Slate 800 */
+            --text-secondary: #64748b; /* Slate 500 */
+            --text-muted: #94a3b8;     /* Slate 400 */
+            --surface: #f8fafc;        /* Slate 50 */
+            --border: #e2e8f0;         /* Slate 200 */
+            --radius: 12px;
+            --radius-sm: 8px;
+            --radius-xs: 6px;
+        }
 
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: var(--text-primary); -webkit-font-smoothing: antialiased; }
+        #map { height: 100vh; width: 100%; }
+        .measuring-mode { cursor: crosshair !important; }
+
+        /* ===== 공통 글래스모피즘 패널 ===== */
+        .panel-box {
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--glass-border);
+            padding: 16px;
+            border-radius: var(--radius);
+            box-shadow: var(--glass-shadow);
+            display: none;
+            margin-top: 6px;
+        }
+
+        /* ===== 하단 컨트롤 바 ===== */
+        .controls { position: absolute; bottom: 30px; left: 10px; z-index: 1000; display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+        .panel-toggle {
+            background: #475e78;
+            color: white;
+            padding: 0 14px;
+            height: 36px;
+            line-height: 36px;
+            font-size: 13px;
+            border-radius: 8px;
+            cursor: pointer;
+            text-align: center;
+            font-weight: 600;
+            min-width: 90px;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+            border: none;
+            letter-spacing: -0.2px;
+        }
+        .panel-toggle:hover {
+            background: #5a7290;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+        }
+        .panel-toggle:active { transform: translateY(0); }
+        .panel-toggle.active { background: var(--warning); box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35); }
+
+        /* 세그먼트 버튼 (거리/면적 측정) */
+        .segment-group {
+            display: flex;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .segment-btn {
+            background: #475e78;
+            color: white;
+            padding: 0 14px;
+            height: 36px;
+            line-height: 36px;
+            font-size: 13px;
+            cursor: pointer;
+            text-align: center;
+            font-weight: 600;
+            border: none;
+            transition: all 0.2s ease;
+            letter-spacing: -0.2px;
+            position: relative;
+        }
+        .segment-btn:first-child { border-right: 1px solid rgba(255,255,255,0.15); }
+        .segment-btn:hover { background: #5a7290; }
+        .segment-btn.active { background: var(--warning); }
+
+        /* ===== 레이어 관리 패널 ===== */
+        #legendContainer { position: absolute; bottom: 20px; right: 20px; z-index: 1000; }
+        .legend-box {
+            position: absolute;
+            bottom: calc(100% + 10px);
+            right: 0;
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--glass-border);
+            padding: 14px;
+            border-radius: var(--radius);
+            box-shadow: var(--glass-shadow);
+            width: 300px;
+            display: none;
+        }
+        .legend-toggle {
+            background: #475e78;
+            color: white;
+            padding: 0 14px;
+            height: 36px;
+            line-height: 36px;
+            font-size: 13px;
+            border-radius: 8px;
+            cursor: pointer;
+            text-align: center;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        }
+        .legend-toggle:hover { background: #5a7290; transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
+        .legend-item {
+            margin-bottom: 8px;
+            padding: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            cursor: move;
+            border-radius: var(--radius-xs);
+            transition: box-shadow 0.15s ease;
+        }
+        .legend-item:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        .item-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+        .color-input {
+            width: 28px; height: 28px;
+            border: 2px solid var(--border);
+            border-radius: 6px;
+            cursor: pointer;
+            padding: 1px;
+            transition: border-color 0.15s;
+        }
+        .color-input:hover { border-color: var(--accent); }
+        .custom-file-upload {
+            background: #ffffff;
+            border: 1px solid #bdc3c7;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            cursor: pointer;
+            color: #2c3e50;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        .custom-file-upload:hover {
+            background: #ecf0f1;
+            border-color: #95a5a6;
+        }
+        .zoom-btn {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 3px 6px;
+            cursor: pointer;
+            border-radius: var(--radius-xs);
+            font-size: 10px;
+            font-weight: 600;
+            transition: all 0.15s ease;
+        }
+        .zoom-btn:hover { background: #2980b9; transform: translateY(-1px); }
+        .toggle-btn {
+            background: var(--warning);
+            color: white;
+            border: none;
+            padding: 3px 8px;
+            cursor: pointer;
+            border-radius: var(--radius-xs);
+            font-size: 10px;
+            font-weight: 600;
+            transition: all 0.15s ease;
+        }
+        .toggle-btn:hover { background: #d97706; transform: translateY(-1px); }
+        .del-btn {
+            background: var(--danger);
+            color: white;
+            border: none;
+            padding: 3px 8px;
+            cursor: pointer;
+            border-radius: var(--radius-xs);
+            font-size: 10px;
+            font-weight: 600;
+            transition: all 0.15s ease;
+        }
+        .del-btn:hover { background: var(--danger-hover); transform: translateY(-1px); }
+        .opacity-slider { width: 100%; margin-top: 5px; cursor: default; }
+
+        /* ===== 상황도 전용 CSS ===== */
+        .sit-toolbar {
+            display: flex;
+            gap: 0;
+            margin-top: 10px;
+            background: var(--surface);
+            border-radius: var(--radius-sm);
+            padding: 3px;
+            border: 1px solid var(--border);
+        }
+        .sit-tool-btn {
+            background: transparent;
+            border: none;
+            padding: 7px 14px;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            border-radius: var(--radius-xs);
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+            flex: 1;
+            text-align: center;
+        }
+        .sit-tool-btn:hover { color: var(--text-primary); background: rgba(99, 102, 241, 0.08); }
+        .sit-tool-btn.active {
+            background: var(--accent);
+            color: white;
+            box-shadow: 0 2px 6px rgba(99, 102, 241, 0.35);
+            font-weight: 600;
+        }
+        .sit-config-row {
+            margin-bottom: 10px;
+            font-size: 12px;
+            font-weight: 500;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: var(--text-secondary);
+        }
+        .sit-config-row span { font-weight: 600; color: var(--text-primary); }
+        .sit-config-row input[type="text"],
+        .sit-config-row input[type="number"] {
+            width: 70px;
+            padding: 4px 8px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-xs);
+            font-size: 12px;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+        .sit-config-row input[type="text"]:focus,
+        .sit-config-row input[type="number"]:focus { border-color: var(--accent); }
+
+        /* ===== 커스텀 Range 슬라이더 ===== */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 90px;
+            height: 6px;
+            background: var(--border);
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--accent);
+            border: 2px solid white;
+            box-shadow: 0 1px 4px rgba(99, 102, 241, 0.4);
+            cursor: pointer;
+            transition: box-shadow 0.15s, transform 0.15s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            box-shadow: 0 2px 8px rgba(99, 102, 241, 0.55);
+            transform: scale(1.15);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--accent);
+            border: 2px solid white;
+            box-shadow: 0 1px 4px rgba(99, 102, 241, 0.4);
+            cursor: pointer;
+        }
+
+        .sit-vertex-marker { background: white; border: 2px solid var(--accent-deep); border-radius: 50%; cursor: move; box-shadow: 0 0 4px rgba(99, 102, 241, 0.4); }
+        .sit-mid-marker { background: var(--border); border: 1px solid var(--text-muted); border-radius: 50%; cursor: pointer; opacity: 0.7; }
+        .sit-text-label { white-space: nowrap; font-weight: bold; text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff; }
+
+        @keyframes lora-pulse {
+            0% { transform: translate(-50%, -50%) scale(0.8); opacity: 0.8; }
+            70% { transform: translate(-50%, -50%) scale(2.5); opacity: 0; }
+            100% { transform: translate(-50%, -50%) scale(0.8); opacity: 0; }
+        }
+        .lora-pulse-ring {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            border-radius: 50%;
+            z-index: 1;
+            animation: lora-pulse 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+
+        /* ===== 모던 노드 카드 UI ===== */
+        .modern-node-card {
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px;
+            margin-bottom: 12px;
+            background-color: var(--surface);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            transition: box-shadow 0.2s ease, transform 0.2s ease;
+        }
+        .modern-node-card:hover {
+            box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+            transform: translateY(-1px);
+        }
+        .modern-node-card.dragging {
+            opacity: 0.5;
+            border: 2px dashed var(--accent);
+        }
+        .drag-handle {
+            cursor: grab;
+            color: var(--text-muted);
+            font-size: 16px;
+            padding-right: 4px;
+            user-select: none;
+        }
+        .drag-handle:active { cursor: grabbing; }
+
+        /* ===== 모던 토글 스위치 (iOS 스타일) ===== */
+        .pc-toggle-wrapper { display: flex; align-items: center; gap: 6px; }
+        .pc-toggle-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-muted);
+            white-space: nowrap;
+            user-select: none;
+        }
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 38px;
+            height: 22px;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #cbd5e1; /* Slate 300 */
+            transition: .3s;
+            border-radius: 22px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 2px;
+            bottom: 2px;
+            background-color: white;
+            transition: .3s;
+            border-radius: 50%;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+        }
+        input:checked + .slider {
+            background-color: var(--accent);
+        }
+        input:checked + .slider:before {
+            transform: translateX(16px);
+        }
+
+        /* ===== Welcome Modal ===== */
+        #welcomeOverlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(15, 23, 42, 0.7); /* Slate 900 */
+            backdrop-filter: blur(4px);
+            z-index: 9999;
+            display: flex; justify-content: center; align-items: center;
+        }
+        #welcomeModal {
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            -webkit-backdrop-filter: var(--glass-blur);
+            padding: 32px;
+            border-radius: 16px;
+            width: 420px;
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 25px 60px rgba(0,0,0,0.3);
+            text-align: center;
+            font-family: inherit;
+        }
+        #welcomeModal h2 { margin-top: 0; color: var(--text-primary); font-weight: 700; }
+        .welcome-btn {
+            display: block; width: 100%; padding: 13px; margin-top: 12px;
+            border: none; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600;
+            cursor: pointer; color: white; transition: all 0.2s ease; font-family: inherit;
+            letter-spacing: -0.2px;
+        }
+        .welcome-btn:hover { transform: translateY(-2px); }
+        .welcome-btn:active { transform: translateY(0); }
+        .btn-new { background: var(--success); box-shadow: 0 2px 8px rgba(34,197,94,0.3); }
+        .btn-new:hover { background: var(--success-hover); box-shadow: 0 4px 14px rgba(34,197,94,0.4); }
+        .btn-load { background: var(--warning); box-shadow: 0 2px 8px rgba(245,158,11,0.3); }
+        .btn-load:hover { background: #fbbf24; box-shadow: 0 4px 14px rgba(245,158,11,0.4); }
+        .btn-load:disabled { background: var(--border); cursor: not-allowed; box-shadow: none; transform: none; }
+        .btn-file { background: var(--accent); box-shadow: 0 2px 8px rgba(99,102,241,0.3); }
+        .btn-file:hover { background: var(--accent-hover); box-shadow: 0 4px 14px rgba(99,102,241,0.4); }
+
+        /* ===== 상황도 작업 관리 버튼 ===== */
+        .sit-manage-btn {
+            color: white;
+            width: 100%;
+            border: none;
+            padding: 8px 12px;
+            border-radius: var(--radius-xs);
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            font-family: inherit;
+            transition: all 0.2s ease;
+            letter-spacing: -0.2px;
+        }
+        .sit-manage-btn:hover { transform: translateY(-1px); }
+        .sit-manage-btn:active { transform: translateY(0); }
+        .sit-manage-btn.save { background: var(--accent); box-shadow: 0 2px 6px rgba(99,102,241,0.3); }
+        .sit-manage-btn.save:hover { background: var(--accent-hover); }
+        .sit-manage-btn.load { background: var(--success); box-shadow: 0 2px 6px rgba(34,197,94,0.3); }
+        .sit-manage-btn.load:hover { background: var(--success-hover); }
+        .sit-manage-btn.clear { background: var(--danger); box-shadow: 0 2px 6px rgba(239,68,68,0.3); }
+        .sit-manage-btn.clear:hover { background: var(--danger-hover); }
+
+        /* ===== 상황도 수정 패널 프리미엄 ===== */
+        #sitEditPanel {
+            background: var(--glass-bg) !important;
+            backdrop-filter: var(--glass-blur) !important;
+            -webkit-backdrop-filter: var(--glass-blur) !important;
+            border: 1px solid var(--glass-border) !important;
+            border-radius: var(--radius) !important;
+            box-shadow: var(--glass-shadow) !important;
+            overflow: hidden;
+        }
+        #sitEditHeader {
+            background: linear-gradient(135deg, var(--accent), var(--accent-deep)) !important;
+            font-family: inherit !important;
+            font-weight: 600 !important;
+            letter-spacing: -0.3px !important;
+        }
+
+        /* ===== Textarea 스타일 ===== */
+        textarea {
+            font-family: inherit;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-xs);
+            padding: 8px;
+            outline: none;
+            transition: border-color 0.15s;
+            resize: vertical;
+            font-size: 12px;
+        }
+        textarea:focus { border-color: var(--accent); }
+
+        /* ===== Radio 버튼 스타일 ===== */
+        input[type="radio"] {
+            accent-color: var(--accent);
+        }
+
+        /* ===== 스크롤바 ===== */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
+        /* ===== Dashboard 1920x1080 ===== */
+        #dashboard-wrapper {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #2c2c2c;
+            overflow: hidden;
+            z-index: 1; /* beneath all other fixed layers, wait, map is inside */
+        }
+        #dashboard-container {
+            position: absolute; /* Changed to absolute for manual centering */
+            width: 1920px;
+            height: 1080px;
+            background-color: #ffffff;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+            transform-origin: 0 0; /* Anchor scaling to top-left to fix Leaflet coordinate bugs */
+        }
+
+        .panel-outer {
+            position: absolute;
+            background-color: #1e3b5e;
+            color: #ffffff;
+            z-index: 1001; /* Map is 1000 */
+        }
+
+        #left-panel {
+            top: 0; left: 0; width: 320px; height: 1080px;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.4);
+            padding: 20px; box-sizing: border-box;
+        }
+
+        #right-panel {
+            top: 0; right: 0; width: 380px; height: 1080px;
+            box-shadow: -5px 0 15px rgba(0,0,0,0.4);
+            padding: 20px; box-sizing: border-box;
+        }
+
+        #header-panel {
+            top: 0; left: 320px; right: 380px; height: 100px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.4);
+            background-color: #152a45; /* Blue theme default */
+            display: flex; align-items: center; padding: 0 30px;
+        }
+
+        /* Alert Level Colors */
+        #header-panel.theme-blue { background-color: #152a45; }
+        #header-panel.theme-yellow { background-color: #f1c40f; color: #000; }
+        #header-panel.theme-orange { background-color: #e67e22; }
+        #header-panel.theme-red { background-color: #c0392b; }
+
+        #footer-panel {
+            bottom: 0; left: 320px; right: 380px; height: 50px;
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.4);
+            background-color: #152a45;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        /* 중앙 맵 래퍼 */
+        #map-wrapper {
+            position: absolute;
+            top: 100px; bottom: 50px; left: 320px; right: 380px;
+            z-index: 5;
+        }
+        
+        #map { width: 100%; height: 100%; } /* Map takes full wrapper */
+
+        /* Contenteditable Table Styles */
+        .dash-title {
+            font-size: 22px; font-weight: bold; margin-bottom: 20px;
+            border-bottom: 2px solid rgba(255,255,255,0.3); padding-bottom: 10px; text-align: center;
+        }
+        .dash-table {
+            width: 100%; border-collapse: collapse; margin-bottom: 30px; font-size: 14px;
+        }
+        .dash-table th, .dash-table td {
+            border: 1px solid rgba(255,255,255,0.3); padding: 8px 5px; text-align: center;
+        }
+        .dash-table th { background-color: rgba(0,0,0,0.3); font-weight: bold; }
+        .dash-table td[contenteditable="true"] {
+            background-color: rgba(255,255,255,0.1); outline: none; transition: 0.2s; cursor: text;
+        }
+        .dash-table td[contenteditable="true"]:focus {
+            background-color: rgba(255,255,255,0.3); box-shadow: inset 0 0 5px rgba(255,255,255,0.5);
+        }
+
+        /* 캡처 로딩 오버레이 */
+        #captureOverlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8); z-index: 9999;
+            display: none; justify-content: center; align-items: center;
+            color: white; font-size: 24px; font-weight: bold; flex-direction: column;
+        }
+        .spinner {
+            width: 50px; height: 50px; border: 5px solid rgba(255,255,255,0.3);
+            border-top: 5px solid white; border-radius: 50%;
+            animation: spin 1s linear infinite; margin-bottom: 20px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <!-- 캡처 로딩 오버레이 -->
+    <div id="captureOverlay">
+        <div class="spinner"></div>
+        <div>상황도 캡처 중... (고화질 변환 대기)</div>
+    </div>
+
+    <!-- Welcome Modal -->
+    <div id="welcomeOverlay">
+        <div id="welcomeModal">
+            <h2>🗺️ 상황도 작업 관리</h2>
+            <p style="color: #7f8c8d; font-size: 14px; margin-bottom: 20px;">이전 작업 기록을 확인했습니다.<br>무엇을 하시겠습니까?</p>
+            <button class="welcome-btn btn-new" onclick="startNewOperation()">🟢 새 작업 시작 (초기화)</button>
+            <button class="welcome-btn btn-load" id="btnLoadPrevious" onclick="loadPreviousOperation()">🟠 이전 작업 이어서 하기</button>
+            <button class="welcome-btn btn-file" onclick="document.getElementById('importSitFile').click()">🔵 작업 파일 불러오기 (.json)</button>
+            <input type="file" id="importSitFile" accept=".json" style="display:none;" onchange="importSituationFile(event)">
+        </div>
+    </div>
+
+    <div id="dashboard-wrapper">
+        <div id="dashboard-container">
+            <!-- 좌측 패널 -->
+            <div id="left-panel" class="panel-outer">
+                <!-- 신규: 초기대응 위기경보 설정 영역 -->
+                <div style="text-align: center; margin-bottom: 25px; border-bottom: 2px solid rgba(255,255,255,0.3); padding-bottom: 20px;">
+                    <div style="font-size: 26px; font-weight: 900; letter-spacing: 3px; color: #f1c40f; margin-bottom: 12px; text-shadow: 1px 1px 3px rgba(0,0,0,0.5);">초기대응</div>
+                    <div style="display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 12px;">
+                        <span style="font-size: 18px; font-weight: bold;">위기경보</span>
+                        <select id="alertLevel" onchange="changeAlertLevel(this.value)" style="font-size: 18px; font-weight: bold; padding: 4px 8px; background: rgba(0,0,0,0.6); color: white; border: 1px solid white; border-radius: 5px; outline: none; cursor: pointer;">
+                            <option value="blue">관심</option>
+                            <option value="yellow">주의</option>
+                            <option value="orange">경계</option>
+                            <option value="red" selected>심각</option>
+                        </select>
+                        <span style="font-size: 18px; font-weight: bold;">단계</span>
+                    </div>
+                    <div contenteditable="true" data-save="alert-time" style="font-size: 15px; font-weight: bold; background: rgba(255,255,255,0.15); padding: 6px; border-radius: 4px; border: 1px dashed rgba(255,255,255,0.4); outline: none;">
+                        26년 07월 22일 수요일 17시 00분 발효
+                    </div>
+                </div>
+
+                <div class="dash-title">동원 현황</div>
+                
+                <table class="dash-table">
+                    <thead>
+                        <tr>
+                            <th rowspan="2">구분</th>
+                            <th colspan="4">인력 (명)</th>
+                        </tr>
+                        <tr>
+                            <th>계</th>
+                            <th>진화대</th>
+                            <th>공무원</th>
+                            <th>기타</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th>투입</th>
+                            <td contenteditable="true" data-save="p-t">0</td>
+                            <td contenteditable="true" data-save="p-1">0</td>
+                            <td contenteditable="true" data-save="p-2">0</td>
+                            <td contenteditable="true" data-save="p-3">0</td>
+                        </tr>
+                    </tbody>
+                </table>
+                
+                <table class="dash-table">
+                    <thead>
+                        <tr>
+                            <th rowspan="2">구분</th>
+                            <th colspan="4">헬기 (대)</th>
+                        </tr>
+                        <tr>
+                            <th>계</th>
+                            <th>산림청</th>
+                            <th>지자체</th>
+                            <th>기타</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th>투입</th>
+                            <td contenteditable="true" data-save="h-t">0</td>
+                            <td contenteditable="true" data-save="h-1">0</td>
+                            <td contenteditable="true" data-save="h-2">0</td>
+                            <td contenteditable="true" data-save="h-3">0</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <table class="dash-table">
+                    <thead>
+                        <tr>
+                            <th rowspan="2">구분</th>
+                            <th colspan="4">장비 (대)</th>
+                        </tr>
+                        <tr>
+                            <th>계</th>
+                            <th>지휘차</th>
+                            <th>진화차</th>
+                            <th>소방차</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th>투입</th>
+                            <td contenteditable="true" data-save="e-t">0</td>
+                            <td contenteditable="true" data-save="e-1">0</td>
+                            <td contenteditable="true" data-save="e-2">0</td>
+                            <td contenteditable="true" data-save="e-3">0</td>
+                        </tr>
+                    </tbody>
+                </table>
+                
+                <div class="dash-title" style="margin-top:40px;">현장통합지휘본부</div>
+                <div style="font-size: 14px; line-height: 2;">
+                    <div>본부장 : <span contenteditable="true" data-save="cmd-1" style="border-bottom: 1px solid rgba(255,255,255,0.5); padding:0 10px; display:inline-block; min-width:150px;"></span></div>
+                    <div>산림청 : <span contenteditable="true" data-save="cmd-2" style="border-bottom: 1px solid rgba(255,255,255,0.5); padding:0 10px; display:inline-block; min-width:150px;"></span></div>
+                    <div>지휘본부 : <span contenteditable="true" data-save="cmd-3" style="border-bottom: 1px solid rgba(255,255,255,0.5); padding:0 10px; display:inline-block; min-width:150px;"></span></div>
+                </div>
+            </div>
+
+            <!-- 우측 패널 -->
+            <div id="right-panel" class="panel-outer">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <div style="font-size: 28px; font-weight:bold; color: #f1c40f;" contenteditable="true" data-save="report-num">1 보</div>
+                    <div style="font-size: 16px; font-weight:bold;" contenteditable="true" data-save="report-time">2026-07-22 (수) 16:00 기준</div>
+                </div>
+                
+                <div style="background: #152a45; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-size: 24px; font-weight:bold;">진화율</div>
+                    <div style="font-size: 32px; font-weight:bold; color: #4ade80;"><span contenteditable="true" data-save="progress-rate">0</span> %</div>
+                </div>
+                
+                <div style="font-size: 14px; line-height: 1.8; margin-bottom: 20px;">
+                    <div>▶ 산불영향구역 : <span contenteditable="true" data-save="r-area" style="float:right;">0.0 ha</span></div>
+                    <div>▶ 잔 여 화 선 : <span contenteditable="true" data-save="r-line" style="float:right;">0.0 km</span></div>
+                    <div style="color: #a0b2c6; font-size: 12px; margin-left: 15px;">
+                        [전체] <span contenteditable="true" data-save="r-total">0.0</span> km &nbsp;|&nbsp; 
+                        [완료] <span contenteditable="true" data-save="r-done">0.0</span> km
+                    </div>
+                </div>
+                
+                <div class="dash-title">풍향 / 풍속</div>
+                <div style="display: flex; justify-content: space-around; align-items: center; margin-bottom: 20px;">
+                    <div style="text-align: center;">
+                        <div style="font-size: 12px; margin-bottom:5px;">&lt; 현재 &gt;</div>
+                        <!-- 풍향 화살표 UI 영역 -->
+                        <div style="width: 80px; height: 80px; background: rgba(255,255,255,0.1); border-radius: 50%; display: flex; justify-content: center; align-items: center; margin: 0 auto 10px auto;">
+                            <div style="font-size: 40px; color: #3498db;">➡</div>
+                        </div>
+                        <div>풍향: <span contenteditable="true" data-save="wind-dir">서 풍</span></div>
+                        <div>평균: <span contenteditable="true" data-save="wind-spd">0.7</span> m/s</div>
+                    </div>
+                </div>
+                
+                <div class="dash-title">주요시설</div>
+                <div contenteditable="true" data-save="key-facil" style="min-height: 80px; border: 1px solid rgba(255,255,255,0.3); padding: 10px; font-size: 13px;">
+                    - <br>- 
+                </div>
+            </div>
+
+            <!-- 중앙 상단 헤더 -->
+            <div id="header-panel" class="panel-outer theme-red">
+                <div contenteditable="true" data-save="main-title" style="flex: 1; text-align: center; font-size: 34px; font-weight: 900; letter-spacing: 2px; text-shadow: 2px 2px 5px rgba(0,0,0,0.6); outline: none;">
+                    "충청북도 단양군 단양읍" 산불 상황도
+                </div>
+                <button id="captureBtn" onclick="captureDashboard()" style="position: absolute; right: 20px; top: 30px; background: #34495e; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold;">📷 이미지 저장</button>
+            </div>
+
+            <!-- 중앙 하단 풋터 -->
+            <div id="footer-panel" class="panel-outer">
+                <span contenteditable="true" data-save="footer-text" style="font-size: 16px; font-weight: bold; letter-spacing: 1px;">
+                    산림청 중앙산림재난상황실 (042-481-4119)
+                </span>
+            </div>
+
+            <!-- 중앙 맵 영역 -->
+            <div id="map-wrapper">
+
+    <div class="controls">
+        <div id="basemapContainer" class="panel-toggle" style="background:#475e78; padding:0; box-shadow: 0 2px 8px rgba(0,0,0,0.25);">
+            <select id="basemapSelect" onchange="changeBasemap(this.value)" style="background:transparent; color:white; border:none; padding:0 14px; height:36px; width:100%; cursor:pointer; font-weight:600; font-size:13px; outline:none; text-align-last:center; font-family: inherit;">
+                <option value="satellite" style="color:black;">위성 지도</option>
+                <option value="topo" style="color:black;">지형 지도</option>
+                <option value="osm" style="color:black;">일반 지도</option>
+            </select>
+        </div>
+        <div class="segment-group">
+            <div id="measureBtn" class="segment-btn" onclick="toggleMeasure('dist')">거리 측정</div>
+            <div id="areaBtn" class="segment-btn" onclick="toggleMeasure('area')">면적 측정</div>
+        </div>
+        
+        <!-- End of controls -->
+    </div>
+
+    <!-- 상황도 작성 메뉴 (독립 좌상단 배치) -->
+    <div id="sitContainer" style="position: absolute; top: 10px; left: 50px; z-index: 1000; display: flex; flex-direction: column; align-items: flex-start;">
+        <div id="sitBtn" class="panel-toggle" onclick="toggleSitPanel()">상황도 작성</div>
+        <div id="sitBox" class="panel-box" style="width: 260px; margin-top: 5px;">
+            <div style="font-size: 13px; font-weight: bold; margin-bottom: 5px;">도구 선택</div>
+            <div class="sit-toolbar">
+                <button class="sit-tool-btn" id="tool-icon" onclick="setSitMode('icon')">아이콘</button>
+                <button class="sit-tool-btn" id="tool-line" onclick="setSitMode('line')">선</button>
+                <button class="sit-tool-btn" id="tool-polygon" onclick="setSitMode('polygon')">도형</button>
+                <button class="sit-tool-btn" id="tool-text" onclick="setSitMode('text')">텍스트</button>
+            </div>
+            <div id="sitConfigPanel" style="margin-top: 15px; border-top: 1px solid var(--border); padding-top: 12px; display: none;">
+                <!-- 동적 속성 설정 UI가 여기에 들어갑니다 -->
+            </div>
+            <div id="sitManagePanel" style="margin-top: 15px; border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 6px;">
+                <div style="font-size: 13px; font-weight: 600; margin-bottom: 2px; color: var(--text-primary);">작업 관리</div>
+                <button class="sit-manage-btn save" onclick="exportSituationFile()">💾 저장하기</button>
+                <button class="sit-manage-btn load" onclick="document.getElementById('importSitFile').click()">📂 불러오기</button>
+                <button class="sit-manage-btn clear" style="margin-top: 2px;" onclick="clearSitData()">🧹 전체 지우기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 상황도 작성 완료 플로팅 버튼 (마우스 클릭 주변 표시용) -->
+    <button id="sitFinishBtn" style="position: absolute; display: none; z-index: 1005; background: #e74c3c; color: white; border: 2px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5); padding: 5px 10px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 12px;" onclick="finishSitDraw()">작성 완료</button>
+
+
+    <div id="legendContainer">
+        <div class="legend-toggle" onclick="toggleLegend()">레이어 관리</div>
+        <div id="legendBox" class="legend-box">
+            <!-- 파일 업로드 영역 통합 -->
+            <div style="margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px dashed #ccc;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <span style="font-size: 13px; font-weight: bold; color: #2c3e50;">📁 레이어 추가</span>
+                    <input type="file" id="fileInput" accept=".zip,.tif,.tiff" multiple style="display: none;" />
+                    <label for="fileInput" class="custom-file-upload">파일 선택</label>
+                </div>
+                <div style="font-size: 12px; color: #34495e; display: flex; align-items: center; gap: 4px;">
+                    <span style="color: #27ae60; font-weight: bold;">✔</span> SHP는 ZIP파일 압축 후 추가
+                </div>
+            </div>
+            <div id="legendList"></div>
+        </div>
+    </div>
+
+    <div id="map"></div>
+            </div> <!-- end of map-wrapper -->
+
+            <!-- 상황도 객체 수정 고정 패널 (좌우 패널 위로 올라오도록 map-wrapper 바깥으로 분리) -->
+            <div id="sitEditPanel" class="panel-box" style="position: fixed; display: none; z-index: 1002; width: 240px; padding-top: 32px;">
+                <div id="sitEditHeader" style="position: absolute; top: 0; left: 0; right: 0; height: 32px; color: white; cursor: move; display: flex; align-items: center; justify-content: center; font-size: 12px; user-select: none; border-radius: 12px 12px 0 0;">
+                    <span style="position: absolute; left: 10px; font-size: 14px; pointer-events: none; opacity: 0.8;">✥</span>
+                    수정 도구
+                </div>
+                <div id="sitEditConfigContent"></div>
+                <div style="margin-top: 12px; display: flex; justify-content: space-between; gap: 8px;">
+                    <button class="del-btn" style="padding: 6px 12px; font-size: 11px; flex: 1;" onclick="deleteSitObject()">객체 삭제</button>
+                    <button class="sit-manage-btn save" style="flex: 1; font-size: 11px; padding: 6px 12px;" onclick="finishSitEdit()">수정 완료</button>
+                </div>
+            </div>
+
+        </div> <!-- end of dashboard-container -->
+    </div> <!-- end of dashboard-wrapper -->
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/proj4@2.9.0/dist/proj4.js"></script>
+    <script src="https://unpkg.com/georaster"></script>
+    <script src="https://unpkg.com/georaster-layer-for-leaflet@3.8.0/dist/georaster-layer-for-leaflet.min.js"></script>
+    <script>
         let savedCenter = [37.01571, 128.27911];
         let savedZoom = 10;
         try {
@@ -12,7 +866,7 @@
             }
         } catch(e) {}
         
-        const map = L.map('map').setView(savedCenter, savedZoom);
+        const map = L.map('map', { maxZoom: 22 }).setView(savedCenter, savedZoom);
         
         map.on('moveend', function() {
             const center = map.getCenter();
@@ -86,17 +940,17 @@
         let measurePoints = { dist: [], area: [] };
         let measureShapes = { dist: null, area: null };
 
-        let currentBasemap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(map);
+        let currentBasemap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 22 }).addTo(map);
 
         const basemaps = {
-            'topo': { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', maxZoom: 17 },
-            'osm': { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19 },
-            'satellite': { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxZoom: 19 }
+            'topo': { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', maxNativeZoom: 17 },
+            'osm': { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', maxNativeZoom: 19 },
+            'satellite': { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxNativeZoom: 18 }
         };
 
         function changeBasemap(type) {
             if (currentBasemap) map.removeLayer(currentBasemap);
-            currentBasemap = L.tileLayer(basemaps[type].url, { maxZoom: basemaps[type].maxZoom }).addTo(map);
+            currentBasemap = L.tileLayer(basemaps[type].url, { maxNativeZoom: basemaps[type].maxNativeZoom, maxZoom: 22 }).addTo(map);
             currentBasemap.bringToBack();
         }
 
@@ -141,16 +995,25 @@
         let sitEditingShape = null; // 현재 수정 중인 객체
         let sitEditVertices = L.layerGroup().addTo(map); // 노드(버텍스) 관리 그룹
 
-        function toggleLegend() { document.getElementById('legendBox').style.display = document.getElementById('legendBox').style.display === 'block' ? 'none' : 'block'; }
+        function toggleLegend() {
+            const box = document.getElementById('legendBox');
+            const btn = document.querySelector('.legend-toggle');
+            const isOpen = box.style.display === 'block';
+            box.style.display = isOpen ? 'none' : 'block';
+            if (btn) btn.style.background = isOpen ? '' : '#f59e0b';
+        }
         
         // 상황도 패널 열기/닫기
         function toggleSitPanel() { 
             const box = document.getElementById('sitBox');
+            const btn = document.getElementById('sitBtn');
             if(box.style.display === 'block') {
                 box.style.display = 'none';
                 setSitMode(null); // 닫을 때 모드 해제
+                if (btn) btn.style.background = '';
             } else {
                 box.style.display = 'block';
+                if (btn) btn.style.background = '#f59e0b';
             }
         }
 
@@ -509,58 +1372,44 @@
             if (e && e.originalEvent) {
                 const panelWidth = 240;
                 const panelHeight = p.offsetHeight || 300; // 렌더링된 패널의 실제 높이
+                
+                const scale = window.currentDashboardScale || 1;
+                const containerRect = document.getElementById('dashboard-container').getBoundingClientRect();
+                
+                // 마우스 클릭 위치를 dashboard-container 내부 논리 좌표(0~1920, 0~1080)로 변환
+                const localX = (e.originalEvent.clientX - containerRect.left) / scale;
+                const localY = (e.originalEvent.clientY - containerRect.top) / scale;
+                
                 let x, y;
                 
-                let rect = null;
-                if (sitEditingShape.getElement && sitEditingShape.getElement()) {
-                    let el = sitEditingShape.getElement();
-                    let innerDiv = el.querySelector('div');
-                    rect = (innerDiv || el).getBoundingClientRect();
-                }
-
-                if (rect) {
-                    if (rect.right + 20 + panelWidth < window.innerWidth) {
-                        x = rect.right + 20;
-                        y = Math.max(10, rect.top);
-                    } else if (rect.left - 20 - panelWidth > 10) {
-                        x = rect.left - 20 - panelWidth;
-                        y = Math.max(10, rect.top);
-                    } else {
-                        x = e.originalEvent.clientX - (panelWidth / 2);
-                        y = rect.bottom + 20;
-                    }
-                } else {
-                    let bounds;
-                    if (sitEditingShape.getBounds) {
-                        bounds = sitEditingShape.getBounds();
-                    } else if (sitEditingShape.getLatLng) {
-                        const ll = sitEditingShape.getLatLng();
-                        bounds = L.latLngBounds(ll, ll);
-                    }
-                    
-                    if (bounds && map) {
-                        const nw = map.latLngToContainerPoint(bounds.getNorthWest());
-                        const se = map.latLngToContainerPoint(bounds.getSouthEast());
-                        if (se.x + 20 + panelWidth < window.innerWidth) {
-                            x = se.x + 20;
-                            y = Math.max(10, nw.y);
-                        } else if (nw.x - 20 - panelWidth > 10) {
-                            x = nw.x - 20 - panelWidth;
-                            y = Math.max(10, nw.y);
-                        } else {
-                            x = e.originalEvent.clientX - (panelWidth / 2);
-                            y = e.originalEvent.clientY + 30;
-                        }
-                    } else {
-                        x = e.originalEvent.clientX + 30;
-                        y = e.originalEvent.clientY - 30;
-                    }
+                // 맵 영역 기준 (좌측 320, 우측 1540 (1920-380))
+                const mapRightBoundary = 1920 - 380;
+                const mapLeftBoundary = 320;
+                
+                // 기본적으로 마우스 우측 아래에 배치 (아이콘을 가리지 않도록 약간 띄움)
+                x = localX + 40;
+                y = localY - 20;
+                
+                // 우측 패널(1540)을 침범하는가? (오른쪽 가장자리에 아이콘이 있을 경우)
+                if (x + panelWidth > mapRightBoundary - 10) {
+                    // 클릭한 위치의 왼쪽으로 패널 플립
+                    x = localX - panelWidth - 40;
                 }
                 
-                if (y > window.innerHeight - panelHeight) y = window.innerHeight - panelHeight - 10;
-                if (y < 10) y = 10;
-                if (x > window.innerWidth - panelWidth) x = window.innerWidth - panelWidth - 10;
-                if (x < 10) x = 10;
+                // 혹시라도 좌측 패널(320)을 침범하는가?
+                if (x < mapLeftBoundary + 10) {
+                    x = mapLeftBoundary + 10;
+                }
+                
+                // 풋터(1080 - 50)를 침범하는가?
+                if (y + panelHeight > 1080 - 60) {
+                    y = 1080 - panelHeight - 60;
+                }
+                
+                // 헤더(100)를 침범하는가?
+                if (y < 110) {
+                    y = 110;
+                }
 
                 p.style.left = x + 'px';
                 p.style.top = y + 'px';
@@ -1199,6 +2048,10 @@
             orderedIds.forEach(id => {
                 if (!layers[id]) return;
                 const layer = layers[id].layer;
+                
+                // TIF (GeoRasterLayer) 등 eachLayer가 없는 레이어는 건너뛰기
+                if (typeof layer.eachLayer !== 'function') return;
+
                 layer.eachLayer(function(featureLayer) {
                     if (featureLayer.feature && featureLayer.feature.geometry) {
                         const geo = featureLayer.feature;
@@ -1243,60 +2096,124 @@
             if (!files || files.length === 0) return;
             
             Array.from(files).forEach(file => {
-                const fileName = file.name.replace('.zip', '');
+                const isTif = file.name.toLowerCase().endsWith('.tif') || file.name.toLowerCase().endsWith('.tiff');
+                const fileName = file.name;
+                
+                const id = "layer_" + layerCount++;
+                map.createPane(id);
+                
+                const item = document.createElement('div');
+                item.className = 'legend-item'; item.id = id;
+                item.innerHTML = `<div class="item-row"><span style="font-size:12px; color:#666;">⏳ ${fileName} 로딩중...</span></div>`;
+                document.getElementById('legendList').appendChild(item);
+                document.getElementById('legendBox').style.display = 'block';
+                updateAllLayersZIndex(); // 초기 순서 즉시 부여
+                
                 const reader = new FileReader();
                 reader.onload = function(event) {
-                    shp(event.target.result).then(geojson => {
-                        const id = "layer_" + layerCount++;
-                        const color = colors[layerCount % colors.length];
-                        
-                        let isPolygon = false;
-                        if (geojson.type === 'FeatureCollection' && geojson.features.length > 0) {
-                            const type = geojson.features[0].geometry.type;
-                            if (type === 'Polygon' || type === 'MultiPolygon') isPolygon = true;
-                        } else if (geojson.type === 'Feature' && geojson.geometry) {
-                            const type = geojson.geometry.type;
-                            if (type === 'Polygon' || type === 'MultiPolygon') isPolygon = true;
+                    const arrayBuffer = event.target.result;
+                    if (isTif) {
+                        try {
+                            if (typeof parseGeoraster === 'undefined') throw new Error("GeoRaster 라이브러리가 로드되지 않았습니다. 인터넷 연결을 확인해주세요.");
+                            if (typeof GeoRasterLayer === 'undefined') throw new Error("GeoRasterLayer 라이브러리가 로드되지 않았습니다.");
+
+                            parseGeoraster(arrayBuffer).then(georaster => {
+                                const newLayer = new GeoRasterLayer({
+                                    georaster: georaster,
+                                    opacity: 1.0,
+                                    resolution: 256,
+                                    pane: id
+                                }).addTo(map);
+                                
+                                layers[id] = { layer: newLayer, type: 'tif', name: fileName };
+                                
+                                item.innerHTML = `
+                                    <div class="item-row">
+                                        <span style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:140px; flex-grow:1;">${fileName}</span>
+                                        <div style="display: flex; gap: 4px; align-items: center;">
+                                            <button class="zoom-btn" onclick="zoomToLayer('${id}')" title="위치 찾기">🔍</button>
+                                            <button class="toggle-btn" onclick="toggleLayerVisibility('${id}', this)">숨기기</button>
+                                            <button class="del-btn" onclick="removeLayer('${id}')">삭제</button>
+                                        </div>
+                                    </div>
+                                    <div style="margin-top: 5px; display: flex; align-items: center; gap: 5px;">
+                                        <span style="font-size: 11px;">투명도</span>
+                                        <input type="range" class="opacity-slider" min="0" max="1" step="0.05" value="1" oninput="updateOpacity('${id}', this.value)" style="flex-grow: 1;">
+                                    </div>
+                                `;
+                                
+                                try {
+                                    if (newLayer.getBounds) map.fitBounds(newLayer.getBounds());
+                                } catch (e) { console.warn("Bounds 설정 실패", e); }
+                                
+                            }).catch(err => {
+                                console.error("GeoTIFF 프로미스 에러:", err);
+                                item.innerHTML = `<div class="item-row"><span style="font-size:12px; color:red;">❌ ${fileName} 로드 실패</span><button class="del-btn" onclick="removeLayer('${id}')">삭제</button></div>`;
+                            });
+                        } catch (syncErr) {
+                            console.error("GeoTIFF 동기 에러:", syncErr);
+                            item.innerHTML = `<div class="item-row"><span style="font-size:12px; color:red;">❌ ${fileName} 초기화 실패</span><button class="del-btn" onclick="removeLayer('${id}')">삭제</button></div>`;
                         }
+                    } else {
+                        shp(arrayBuffer).then(geojson => {
+                            const color = colors[layerCount % colors.length];
+                            let isPolygon = false;
+                            if (geojson.type === 'FeatureCollection' && geojson.features.length > 0) {
+                                const type = geojson.features[0].geometry.type;
+                                if (type === 'Polygon' || type === 'MultiPolygon') isPolygon = true;
+                            } else if (geojson.type === 'Feature' && geojson.geometry) {
+                                const type = geojson.geometry.type;
+                                if (type === 'Polygon' || type === 'MultiPolygon') isPolygon = true;
+                            }
 
-                        let defaultOpacity = isPolygon ? 0 : 0.3;
+                            let defaultOpacity = isPolygon ? 0 : 0.3;
 
-                        const newLayer = L.geoJSON(geojson, { 
-                            style: { color: color, weight: 2, fillOpacity: defaultOpacity }
-                        }).addTo(map);
-                        
-                    layers[id] = { layer: newLayer, color: color, name: fileName };
+                            const newLayer = L.geoJSON(geojson, { 
+                                style: { color: color, weight: 2, fillOpacity: defaultOpacity },
+                                pane: id
+                            }).addTo(map);
+                            
+                            layers[id] = { layer: newLayer, color: color, name: fileName, type: 'shp' };
 
-                    const item = document.createElement('div');
-                    item.className = 'legend-item'; item.id = id;
-                    
-                    let opacitySliderHtml = isPolygon ? `<input type="range" class="opacity-slider" min="0" max="1" step="0.1" value="0" oninput="updateOpacity('${id}', this.value)">` : '';
+                            let opacitySliderHtml = isPolygon ? `<span style="font-size: 11px; margin-left: 5px;">투명도</span><input type="range" class="opacity-slider" min="0" max="1" step="0.1" value="0" oninput="updateOpacity('${id}', this.value)" style="flex-grow: 1;">` : '';
 
-                    item.innerHTML = `
-                        <div class="item-row">
-                            <input type="color" class="color-input" value="${color}" oninput="updateColor('${id}', this.value)">
-                            <span style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:120px;">${fileName}</span>
-                            <div>
-                                <button class="toggle-btn" onclick="toggleLayerVisibility('${id}', this)">숨기기</button>
-                                <button class="del-btn" onclick="removeLayer('${id}')">삭제</button>
-                            </div>
-                        </div>
-                        ${opacitySliderHtml}
-                    `;
-                    document.getElementById('legendList').appendChild(item);
-                    document.getElementById('legendBox').style.display = 'block';
-                });
-            };
-            reader.readAsArrayBuffer(file);
+                            item.innerHTML = `
+                                <div class="item-row">
+                                    <span style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:140px; flex-grow:1;">${fileName.replace('.zip', '')}</span>
+                                    <div style="display: flex; gap: 4px; align-items: center;">
+                                        <button class="zoom-btn" onclick="zoomToLayer('${id}')" title="위치 찾기">🔍</button>
+                                        <button class="toggle-btn" onclick="toggleLayerVisibility('${id}', this)">숨기기</button>
+                                        <button class="del-btn" onclick="removeLayer('${id}')">삭제</button>
+                                    </div>
+                                </div>
+                                <div style="margin-top: 5px; display: flex; align-items: center; gap: 5px;">
+                                    <span style="font-size: 11px;">색상</span>
+                                    <input type="color" class="color-input" value="${color}" oninput="updateColor('${id}', this.value)" style="width: 20px; height: 20px; padding: 0; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                                    ${opacitySliderHtml}
+                                </div>
+                            `;
+                        }).catch(err => {
+                            item.innerHTML = `<div class="item-row"><span style="font-size:12px; color:red;">❌ ${fileName} 파싱 실패</span><button class="del-btn" onclick="removeLayer('${id}')">삭제</button></div>`;
+                        });
+                    }
+                };
+                reader.readAsArrayBuffer(file);
             });
             
             this.value = '';
         });
 
-        function updateColor(id, color) { if (layers[id]) { layers[id].layer.setStyle({ color: color }); layers[id].color = color; } }
-        function updateOpacity(id, val) { if (layers[id]) { layers[id].layer.setStyle({ fillOpacity: parseFloat(val) }); } }
+        function updateColor(id, color) { if (layers[id] && layers[id].type === 'shp') { layers[id].layer.setStyle({ color: color }); layers[id].color = color; } }
+        function updateOpacity(id, val) { 
+            if (layers[id]) { 
+                if (layers[id].type === 'tif' && layers[id].layer.setOpacity) {
+                    layers[id].layer.setOpacity(parseFloat(val));
+                } else if (layers[id].type === 'shp' || layers[id].layer.setStyle) {
+                    layers[id].layer.setStyle({ fillOpacity: parseFloat(val) }); 
+                }
+            } 
+        }
         
-        // 레이어 숨기기/보이기 토글 기능 추가
         function toggleLayerVisibility(id, btn) {
             if (layers[id]) {
                 if (map.hasLayer(layers[id].layer)) {
@@ -1311,22 +2228,41 @@
             }
         }
 
-        function removeLayer(id) { map.removeLayer(layers[id].layer); document.getElementById(id).remove(); delete layers[id]; }
+        function zoomToLayer(id) {
+            if (layers[id] && layers[id].layer) {
+                if (layers[id].bounds) {
+                    map.fitBounds(layers[id].bounds);
+                } else if (layers[id].layer.getBounds) {
+                    map.fitBounds(layers[id].layer.getBounds());
+                }
+            }
+        }
+
+        function removeLayer(id) { 
+            map.removeLayer(layers[id].layer); 
+            document.getElementById(id).remove(); 
+            delete layers[id]; 
+            const pane = map.getPane(id);
+            if (pane) pane.remove();
+        }
+
+        function updateAllLayersZIndex() {
+            const items = Array.from(document.getElementById('legendList').children);
+            items.forEach((item, index) => { 
+                if (layers[item.id]) {
+                    const zIndex = 500 - index;
+                    const pane = map.getPane(item.id);
+                    if (pane) pane.style.zIndex = zIndex;
+                } 
+            });
+        }
 
         new Sortable(document.getElementById('legendList'), { animation: 150, filter: 'input, button', preventOnFilter: false, onEnd: function() {
-            const order = Array.from(document.getElementById('legendList').children).reverse();
-            order.forEach(item => { if (layers[item.id]) layers[item.id].layer.bringToFront(); });
+            updateAllLayersZIndex();
         }});
-    
-
-
+    </script>
+    <script>
 (function() {
-    let ws;
-    let wsUrl = localStorage.getItem('loraWsUrl') || 'ws://localhost:8765';
-    let shouldReconnect = true;
-    let reconnectTimeout = 1000;
-    let maxReconnectTimeout = 30000;
-    let wsRetryTimer = null;
     let leafletMap = null; // Renamed to avoid shadowing the global 'map' instance variable
 
     const nodes = {}; // id -> { marker, lastSeen, battery, snr, lat, lng, isLocal }
@@ -1338,13 +2274,15 @@
 
     let serialPort = null;
     let serialReader = null;
+    let serialValidationTimer = null;
+    let isSerialValidationFailed = false;
 
     // DOM Elements
     let container, contentContainer;
     let tabNodes, tabMonitor, tabConn;
     let nodesListDiv;
     let monitorLogDiv;
-    let wsUrlInput, wsConnectBtn, wsDisconnectBtn, webSerialBtn;
+    let webSerialBtn;
     let isPanelOpen = false;
 
     // ==========================================
@@ -1470,8 +2408,7 @@
         if (typeof map !== 'undefined' && map && typeof map.addLayer === 'function') {
             leafletMap = map;
             buildUI();
-            connectWs();
-            addLog("[System] Leaflet Map instance captured successfully.");
+            addLog("[System] Leaflet Map instance captured successfully. (Ready for USB connection)");
         } else {
             setTimeout(init, 200);
         }
@@ -1542,25 +2479,17 @@
         const toggleBtn = document.createElement('div');
         toggleBtn.className = 'panel-toggle';
         toggleBtn.innerHTML = '&#x1F4E1; LoRa Monitor';
-        toggleBtn.style.backgroundColor = '#2c3e50'; // 세련된 다크 네이비
+        toggleBtn.style.backgroundColor = '#475e78';
         toggleBtn.style.color = '#fff';
-        toggleBtn.style.padding = '0 15px';
-        toggleBtn.style.height = '32px';
-        toggleBtn.style.lineHeight = '32px';
-        toggleBtn.style.borderRadius = '5px';
-        toggleBtn.style.cursor = 'pointer';
-        toggleBtn.style.fontWeight = 'bold';
-        toggleBtn.style.fontSize = '13px';
-        toggleBtn.style.textAlign = 'center';
+        toggleBtn.style.minWidth = '90px';
         toggleBtn.style.boxSizing = 'border-box';
-        toggleBtn.style.transition = 'background 0.3s';
 
         // 3. 패널 박스 (기존의 하얀 바탕 내용물 창)
         const panelBox = document.createElement('div');
         panelBox.className = 'panel-box lora-panel';
         panelBox.style.backgroundColor = '#fff';
         panelBox.style.padding = '10px';
-        panelBox.style.borderRadius = '5px';
+        panelBox.style.borderRadius = '8px';
         panelBox.style.boxShadow = '0 0 10px rgba(0,0,0,0.2)';
         panelBox.style.width = '320px';
         panelBox.style.maxHeight = '80vh';
@@ -1574,11 +2503,11 @@
         toggleBtn.onclick = () => {
             isPanelOpen = !isPanelOpen;
             panelBox.style.display = isPanelOpen ? 'flex' : 'none';
-            toggleBtn.style.backgroundColor = isPanelOpen ? 'orange' : '#2c3e50';
+            toggleBtn.style.backgroundColor = isPanelOpen ? '#f59e0b' : '#475e78';
         };
 
         // 초기 색상 설정
-        toggleBtn.style.backgroundColor = isPanelOpen ? 'orange' : '#2c3e50';
+        toggleBtn.style.backgroundColor = isPanelOpen ? '#f59e0b' : '#475e78';
 
         container.appendChild(toggleBtn);
         container.appendChild(panelBox);
@@ -1624,6 +2553,7 @@
         contentContainer.appendChild(tabConn);
 
         nodesListDiv = document.createElement('div');
+        nodesListDiv.innerHTML = '<div style="color: #95a5a6; font-weight: bold; text-align: center; padding: 20px;">🔌 연결된 장치 없음</div>';
         tabNodes.appendChild(nodesListDiv);
 
         nodesListDiv.addEventListener('dragover', e => {
@@ -1639,16 +2569,15 @@
             }
         });
 
-        monitorLogDiv = document.createElement('pre');
+        monitorLogDiv = document.createElement('div');
         monitorLogDiv.style.backgroundColor = '#1e1e1e';
-        monitorLogDiv.style.color = '#00ff00';
-        monitorLogDiv.style.padding = '5px';
-        monitorLogDiv.style.borderRadius = '3px';
+        monitorLogDiv.style.padding = '10px';
+        monitorLogDiv.style.borderRadius = '5px';
         monitorLogDiv.style.overflowY = 'auto';
-        monitorLogDiv.style.fontSize = '12px';
         monitorLogDiv.style.minHeight = '200px';
-        monitorLogDiv.style.whiteSpace = 'pre-wrap';
-        monitorLogDiv.style.wordBreak = 'break-all';
+        monitorLogDiv.style.maxHeight = '300px';
+        monitorLogDiv.style.display = 'flex';
+        monitorLogDiv.style.flexDirection = 'column';
         tabMonitor.appendChild(monitorLogDiv);
 
         const connWrapper = document.createElement('div');
@@ -1656,96 +2585,25 @@
         connWrapper.style.flexDirection = 'column';
         connWrapper.style.gap = '10px';
 
-        // Card 1: 기본 모니터링 모드
-        const card1 = document.createElement('div');
-        card1.className = 'setup-card';
+        const card = document.createElement('div');
+        card.className = 'setup-card';
         
-        const title1 = document.createElement('h4');
-        title1.innerText = '기본 모니터링 모드 (권장)';
+        const title = document.createElement('h4');
+        title.innerText = 'LoRa 장치 연결';
         
-        const desc1 = document.createElement('p');
-        desc1.innerText = '백그라운드 통신 프로그램을 통해 안정적으로 로라(LoRa) 단말기 데이터를 수신합니다.';
-        
-        const details = document.createElement('details');
-        details.className = 'advanced-settings';
-        const summary = document.createElement('summary');
-        summary.innerText = '서버 주소 설정 (고급)';
-        const urlInputWrapper = document.createElement('div');
-        urlInputWrapper.style.marginTop = '8px';
-        
-        const wsLabel = document.createElement('label');
-        wsLabel.innerText = 'WebSocket URL:';
-        wsLabel.style.fontSize = '12px';
-        wsUrlInput = document.createElement('input');
-        wsUrlInput.type = 'text';
-        wsUrlInput.value = wsUrl;
-        wsUrlInput.style.width = '100%';
-        wsUrlInput.style.boxSizing = 'border-box';
-        wsUrlInput.style.marginTop = '4px';
-        wsUrlInput.style.padding = '4px';
-        
-        urlInputWrapper.appendChild(wsLabel);
-        urlInputWrapper.appendChild(wsUrlInput);
-        details.appendChild(summary);
-        details.appendChild(urlInputWrapper);
-
-        wsConnectBtn = document.createElement('button');
-        wsConnectBtn.innerText = '🟢 통신 시작';
-        wsConnectBtn.className = 'setup-btn btn-primary';
-        
-        wsDisconnectBtn = document.createElement('button');
-        wsDisconnectBtn.innerText = '🔴 통신 중단';
-        wsDisconnectBtn.className = 'setup-btn btn-danger';
-        wsDisconnectBtn.style.display = 'none';
-
-        wsConnectBtn.onclick = () => {
-            wsUrl = wsUrlInput.value;
-            localStorage.setItem('loraWsUrl', wsUrl);
-            shouldReconnect = true;
-            reconnectTimeout = 1000;
-            connectWs();
-            wsConnectBtn.style.display = 'none';
-            wsDisconnectBtn.style.display = 'flex';
-        };
-
-        wsDisconnectBtn.onclick = () => {
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({action: "stop_monitor"}));
-                shouldReconnect = false;
-                ws.close();
-            }
-            wsConnectBtn.style.display = 'flex';
-            wsDisconnectBtn.style.display = 'none';
-            nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 LoRa 미연결</div>';
-        };
-
-        card1.appendChild(title1);
-        card1.appendChild(desc1);
-        card1.appendChild(details);
-        card1.appendChild(wsConnectBtn);
-        card1.appendChild(wsDisconnectBtn);
-
-        // Card 2: 브라우저 직접 연결 (예비용)
-        const card2 = document.createElement('div');
-        card2.className = 'setup-card';
-        
-        const title2 = document.createElement('h4');
-        title2.innerText = '브라우저 직접 연결 (예비용)';
-        
-        const desc2 = document.createElement('p');
-        desc2.innerText = '통신 프로그램 장애 시, 웹 브라우저에서 직접 USB 포트를 열어 비상 수신을 진행합니다.';
+        const desc = document.createElement('p');
+        desc.innerText = '컴퓨터에 연결된 LoRa USB 장치(COM 포트)를 선택하여 통신을 시작합니다.';
         
         webSerialBtn = document.createElement('button');
-        webSerialBtn.innerText = '🔌 USB 장치 선택';
-        webSerialBtn.className = 'setup-btn btn-secondary';
+        webSerialBtn.innerText = 'USB 장치 연결';
+        webSerialBtn.className = 'setup-btn btn-primary';
         webSerialBtn.onclick = startWebSerial;
 
-        card2.appendChild(title2);
-        card2.appendChild(desc2);
-        card2.appendChild(webSerialBtn);
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(webSerialBtn);
 
-        connWrapper.appendChild(card1);
-        connWrapper.appendChild(card2);
+        connWrapper.appendChild(card);
 
         tabConn.appendChild(connWrapper);
 
@@ -1774,105 +2632,70 @@
             return btn;
         }
 
-        document.body.appendChild(container);
-    }
-
-    function connectWs() {
-        if (wsRetryTimer) clearTimeout(wsRetryTimer);
-        try {
-            ws = new WebSocket(wsUrl);
-            ws.onopen = () => {
-                reconnectTimeout = 1000;
-                if (wsConnectBtn) wsConnectBtn.innerText = 'Disconnect';
-                addLog(`[WS] Connected to ${wsUrl}`);
-            };
-            ws.onmessage = (event) => {
-                addLog(event.data);
-                try {
-                    const data = JSON.parse(event.data);
-                    
-                    if (data && data.type === 'status') {
-                        if (data.hardware_connected === false) {
-                            // Hardware disconnected: Clear map and UI
-                            for (const id in nodes) {
-                                if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
-                                if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
-                                delete nodes[id];
-                            }
-                            if (nodesListDiv) {
-                                nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 COM 포트 미연결 (로라 장비 없음)</div>';
-                            }
-                            // Clean up nodeCards mapping too
-                            for (let key in nodeCards) {
-                                delete nodeCards[key];
-                            }
-                        } else {
-                            // Hardware connected: clear the alert if there is one
-                            if (nodesListDiv && nodesListDiv.innerHTML.includes('COM 포트 미연결')) {
-                                nodesListDiv.innerHTML = '';
-                            }
-                        }
-                        return;
-                    }
-
-                    // Hardware connected: clear the alert if there is one
-                    if (nodesListDiv && nodesListDiv.innerHTML.includes('COM 포트 미연결')) {
-                        nodesListDiv.innerHTML = '';
-                    }
-
-                    if (Array.isArray(data)) {
-                        data.forEach(node => handleNodeData(node));
-                    } else if (data && typeof data === 'object') {
-                        if (Array.isArray(data.nodes)) {
-                            data.nodes.forEach(node => handleNodeData(node));
-                        } else if (data.id || data.nodeId) {
-                            // Single node object
-                            handleNodeData(data);
-                        } else {
-                            // Dict-of-dicts format: { "nodeId1": {...}, "nodeId2": {...} }
-                            for (const key in data) {
-                                if (data.hasOwnProperty(key)) {
-                                    const nodeData = data[key];
-                                    if (nodeData && typeof nodeData === 'object') {
-                                        if (!nodeData.id && !nodeData.nodeId) nodeData.id = key;
-                                        handleNodeData(nodeData);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } catch (e) {
-                    console.error("Invalid JSON:", e);
-                }
-            };
-            ws.onclose = () => {
-                if (!shouldReconnect) {
-                    if (wsConnectBtn) wsConnectBtn.style.display = 'flex';
-                    if (wsDisconnectBtn) wsDisconnectBtn.style.display = 'none';
-                }
-                addLog(`[WS] Disconnected`);
-                if (shouldReconnect) {
-                    addLog(`[WS] Reconnecting in ${reconnectTimeout/1000}s...`);
-                    wsRetryTimer = setTimeout(connectWs, reconnectTimeout);
-                    reconnectTimeout = Math.min(reconnectTimeout * 2, maxReconnectTimeout);
-                }
-            };
-            ws.onerror = (err) => {
-                addLog(`[WS] Error`);
-            };
-        } catch (e) {
-            addLog(`[WS] Error: ${e.message}`);
+        const mapWrapper = document.getElementById('map-wrapper');
+        if (mapWrapper) {
+            mapWrapper.appendChild(container);
+        } else {
+            document.body.appendChild(container);
         }
     }
+
 
     // --- Monitor Log Logic ---
     function addLog(msg) {
-        monitorLogs.push(`[${new Date().toLocaleTimeString()}] ${msg}`);
-        if (monitorLogs.length > maxLogLines) {
-            monitorLogs.shift();
+        let type = 'info';
+        let icon = '💬';
+        let parsedMsg = msg;
+
+        if (msg.includes('[WS]') || msg.includes('[Serial]') || msg.includes('[System]')) {
+            type = 'system';
+            icon = '🔗';
+        } else if (msg.includes('{"type": "status"')) {
+            type = 'system';
+            icon = '🔌';
+            if (msg.includes('"hardware_connected": false')) {
+                parsedMsg = '하드웨어 미연결 상태 감지';
+            } else {
+                parsedMsg = '하드웨어 연결 상태 감지됨';
+            }
+        } else if (msg === '[]' || msg.includes('"nodes": []')) {
+            // 빈 데이터는 너무 자주 와서 로그 창을 더럽히므로 무시
+            return;
+        } else if (msg.startsWith('{') || msg.startsWith('[')) {
+            type = 'data';
+            icon = '📍';
+            parsedMsg = '데이터 수신: ' + msg.substring(0, 50) + (msg.length > 50 ? '...' : '');
         }
+
+        const timeStr = new Date().toLocaleTimeString();
+        
+        const logItem = document.createElement('div');
+        logItem.style.padding = '3px 5px';
+        logItem.style.marginBottom = '2px';
+        logItem.style.borderRadius = '4px';
+        logItem.style.border = '1px solid #333';
+        logItem.style.fontSize = '12px';
+        logItem.style.wordBreak = 'break-all';
+        logItem.style.fontFamily = 'monospace';
+
+        if (type === 'system') {
+            logItem.style.color = '#8ab4f8';
+            logItem.style.backgroundColor = 'rgba(138, 180, 248, 0.1)';
+        } else if (type === 'data') {
+            logItem.style.color = '#81c995';
+            logItem.style.backgroundColor = 'rgba(129, 201, 149, 0.1)';
+        } else {
+            logItem.style.color = '#e8eaed';
+            logItem.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+        }
+
+        logItem.innerHTML = `<span style="color:#9aa0a6; font-size:10px;">[${timeStr}]</span> <span style="font-size:10px; margin:0 2px;">${icon}</span>${parsedMsg}`;
+
         if (monitorLogDiv) {
-            monitorLogDiv.innerText = monitorLogs.join('\n');
+            monitorLogDiv.appendChild(logItem);
+            while (monitorLogDiv.children.length > maxLogLines) {
+                monitorLogDiv.removeChild(monitorLogDiv.firstChild);
+            }
             monitorLogDiv.scrollTop = monitorLogDiv.scrollHeight;
         }
     }
@@ -1901,22 +2724,32 @@
         }
         try {
             if (serialPort) {
+                if (serialValidationTimer) clearTimeout(serialValidationTimer);
                 if (serialReader) {
                     await serialReader.cancel();
                 }
-                await serialPort.close();
-                serialPort = null;
-                webSerialBtn.innerText = '🔌 USB 장치 선택';
-                addLog('[Serial] Closed');
-                nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">🚨 LoRa 미연결</div>';
                 return;
             }
 
             serialPort = await navigator.serial.requestPort();
             await serialPort.open({ baudRate: 115200 });
-            webSerialBtn.innerText = '🔌 USB 연결 해제';
+            webSerialBtn.innerText = '장치 연결 해제';
+            webSerialBtn.className = 'setup-btn btn-danger';
             addLog('[Serial] Port opened at 115200');
-            nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 직접 연결됨</div>';
+            nodesListDiv.innerHTML = '<div style="color: #f39c12; font-weight: bold; text-align: center; padding: 20px;">⏳ 장치 확인 중...</div>';
+
+            let validDataReceived = false;
+            isSerialValidationFailed = false;
+            if (serialValidationTimer) clearTimeout(serialValidationTimer);
+            serialValidationTimer = setTimeout(async () => {
+                if (!validDataReceived && serialPort) {
+                    addLog('[Serial] Validation failed: No valid LoRa data received in 20 seconds.');
+                    isSerialValidationFailed = true;
+                    if (serialReader) {
+                        await serialReader.cancel();
+                    }
+                }
+            }, 20000);
 
             const textDecoder = new TextDecoderStream();
             const readableStreamClosed = serialPort.readable.pipeTo(textDecoder.writable);
@@ -1938,6 +2771,11 @@
                             try {
                                 const data = JSON.parse(line);
                                 handleNodeData(data);
+                                if (!validDataReceived) {
+                                    validDataReceived = true;
+                                    clearTimeout(serialValidationTimer);
+                                    nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                }
                                 continue;
                             } catch (e) {
                                 // Ignore json parse fail for console logs
@@ -1965,6 +2803,11 @@
                                         isLocal: !isRemote
                                     };
                                     handleNodeData(parsedNodeData);
+                                    if (!validDataReceived) {
+                                        validDataReceived = true;
+                                        clearTimeout(serialValidationTimer);
+                                        nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                    }
                                 }
                                 continue;
                             }
@@ -1993,6 +2836,11 @@
                                             isLocal: false
                                         };
                                         handleNodeData(parsedNodeData);
+                                        if (!validDataReceived) {
+                                            validDataReceived = true;
+                                            clearTimeout(serialValidationTimer);
+                                            nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                        }
                                     }
                                 }
                                 continue;
@@ -2001,11 +2849,37 @@
                     }
                 }
             }
-            serialReader.releaseLock();
         } catch (error) {
-            addLog(`[Serial] Error: ${error}`);
-            serialPort = null;
-            if (webSerialBtn) webSerialBtn.innerText = 'USB \uc9c1\uc811 \uc5f0\uacb0 (Web Serial)';
+            addLog(`[Serial] Error or Disconnected`);
+        } finally {
+            if (serialReader) {
+                try { serialReader.releaseLock(); } catch(e) {}
+            }
+            if (serialPort) {
+                try { await serialPort.close(); } catch(e) {}
+                serialPort = null;
+            }
+            if (webSerialBtn) {
+                webSerialBtn.innerText = 'USB 장치 연결';
+                webSerialBtn.className = 'setup-btn btn-primary';
+            }
+            if (nodesListDiv) {
+                if (isSerialValidationFailed) {
+                    nodesListDiv.innerHTML = '<div style="color: #e74c3c; font-weight: bold; text-align: center; padding: 20px;">⚠️ LoRa 장비 응답 없음</div>';
+                } else {
+                    nodesListDiv.innerHTML = '<div style="color: #95a5a6; font-weight: bold; text-align: center; padding: 20px;">🔌 연결된 장치 없음</div>';
+                }
+            }
+            // Clear hardware data when disconnecting
+            for (const id in nodes) {
+                if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
+                if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
+                delete nodes[id];
+            }
+            for (let key in nodeCards) {
+                delete nodeCards[key];
+            }
+            addLog('[Serial] Closed');
         }
     }
 
@@ -2712,14 +3586,27 @@
             window.resizeTo(screen.availWidth, screen.availHeight);
         } catch(e) {}
 
-        const saved = localStorage.getItem('gps_sit_data');
-        if (!saved || saved === '[]') {
+        let savedMap = localStorage.getItem('gps_sit_data');
+        let savedDash = localStorage.getItem('dash_auto_save_data');
+        let hasMap = savedMap && savedMap !== '[]';
+        let hasDash = savedDash && savedDash.length > 5 && savedDash !== '{}';
+        
+        // 팝업은 항상 띄우되, 저장된 데이터가 전혀 없으면 불러오기 버튼만 비활성화
+        if (!hasMap && !hasDash) {
             const btn = document.getElementById('btnLoadPrevious');
             if(btn) {
                 btn.disabled = true;
                 btn.innerText = "🟠 이전 작업 이어서 하기 (저장된 데이터 없음)";
                 btn.style.background = "#bdc3c7";
                 btn.style.cursor = "not-allowed";
+            }
+        } else if (!hasMap && hasDash) {
+            // 지도에 그린 객체(상황도)는 없고, 패널(대시보드) 텍스트 데이터만 있는 경우
+            // 이어서 하기를 허용해야 대시보드 데이터를 살릴 수 있으므로 활성화 상태 유지!
+            const btn = document.getElementById('btnLoadPrevious');
+            if(btn) {
+                // 버튼 텍스트만 살짝 변경해서 사용자에게 알려줌
+                btn.innerText = "🟠 대시보드 이어서 하기 (상황도 객체 없음)";
             }
         }
     });
@@ -2731,9 +3618,10 @@
     }
 
 })();
+</script>
 
-
-
+    <!-- 수정 창 드래그 로직 -->
+    <script>
         (function() {
             const panel = document.getElementById('sitEditPanel');
             const header = document.getElementById('sitEditHeader');
@@ -2750,8 +3638,9 @@
 
             window.addEventListener('mousemove', function(e) {
                 if (!isDragging) return;
-                panel.style.left = (startLeft + e.clientX - startX) + 'px';
-                panel.style.top = (startTop + e.clientY - startY) + 'px';
+                const scale = window.currentDashboardScale || 1;
+                panel.style.left = (startLeft + (e.clientX - startX) / scale) + 'px';
+                panel.style.top = (startTop + (e.clientY - startY) / scale) + 'px';
                 panel.style.right = 'auto'; // 드래그 시 right 속성 무효화
             });
 
@@ -2759,5 +3648,186 @@
                 isDragging = false;
             });
         })();
-    
+    </script>
+    <!-- 대시보드 로직 (크기 조절, 캡처, 자동저장, UI 연동) -->
+    <script>
+        // 1. 반응형 스케일링 (1920x1080 캔버스 유지)
+        window.currentDashboardScale = 1;
+        function resizeDashboard() {
+            const container = document.getElementById('dashboard-container');
+            const wrapper = document.getElementById('dashboard-wrapper');
+            const scaleX = window.innerWidth / 1920;
+            const scaleY = window.innerHeight / 1080;
+            const scale = Math.min(scaleX, scaleY); // 비율 유지하며 축소/확대
+            window.currentDashboardScale = scale;
+            container.style.transform = `scale(${scale})`;
+            
+            // transform-origin: 0 0 이므로 직접 수동 중앙 정렬 계산
+            const scaledWidth = 1920 * scale;
+            const scaledHeight = 1080 * scale;
+            container.style.left = `${(window.innerWidth - scaledWidth) / 2}px`;
+            container.style.top = `${(window.innerHeight - scaledHeight) / 2}px`;
+        }
+        window.addEventListener('resize', resizeDashboard);
+        resizeDashboard();
 
+        // 2. 위기 경보 색상 연동
+        function changeAlertLevel(level) {
+            const header = document.getElementById('header-panel');
+            header.className = 'panel-outer'; // reset
+            header.classList.add('theme-' + level);
+            saveDashboardData(); // 변경 시 즉시 저장
+        }
+
+        // 3. 캡처 (Export) 기능
+        function captureDashboard() {
+            // 작업용 UI 숨김
+            const controls = document.querySelectorAll('.leaflet-control-container, .legend-toggle, .legend-box, .welcome-btn, .panel-toggle, .segment-group');
+            controls.forEach(el => { if(el) el.style.visibility = 'hidden'; });
+            
+            // 캡처 영역 특정 UI 숨김
+            const sitEdit = document.getElementById('sitEditPanel');
+            const sitBtn = document.getElementById('sitBtn');
+            const sitBox = document.getElementById('sitBox');
+            const captureBtn = document.getElementById('captureBtn');
+            if(sitEdit) sitEdit.style.display = 'none';
+            if(sitBtn) sitBtn.style.display = 'none';
+            if(sitBox) sitBox.style.display = 'none';
+            if(captureBtn) captureBtn.style.display = 'none';
+
+            // 로딩 오버레이 표시
+            const overlay = document.getElementById('captureOverlay');
+            overlay.style.display = 'flex';
+
+            // 타일 로딩을 위해 1.5초 대기
+            setTimeout(() => {
+                const container = document.getElementById('dashboard-container');
+                const originalTransform = container.style.transform;
+                // 스케일 해제하여 원본 해상도(1920x1080) 복구 (캡처 시 정확한 16:9 비율 및 고해상도 보장)
+                container.style.transform = 'none';
+                
+                html2canvas(container, {
+                    scale: 2, // 고해상도 2배수 (3840 x 2160)
+                    useCORS: true,
+                    logging: false,
+                    backgroundColor: '#ffffff'
+                }).then(canvas => {
+                    const link = document.createElement('a');
+                    link.download = `산불상황도_${new Date().getTime()}.png`;
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+
+                    // 원상 복구
+                    container.style.transform = originalTransform;
+                    controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
+                    if(sitBtn) sitBtn.style.display = 'flex';
+                    if(captureBtn) captureBtn.style.display = 'block';
+                    overlay.style.display = 'none';
+                }).catch(err => {
+                    alert('캡처 중 오류가 발생했습니다: ' + err);
+                    container.style.transform = originalTransform;
+                    controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
+                    if(sitBtn) sitBtn.style.display = 'flex';
+                    if(captureBtn) captureBtn.style.display = 'block';
+                    overlay.style.display = 'none';
+                });
+            }, 1500);
+        }
+
+        // 3.5. Leaflet 전역 마우스 좌표 역보정 패치 (CSS transform: scale 완벽 대응)
+        // 기존의 L.Map.prototype 오버라이드 대신, 최하위 코어 유틸리티인 L.DomEvent.getMousePosition을 패치하여 모든 드래그/클릭 엔진 완벽 복구
+        if (typeof L !== 'undefined' && L.DomEvent && L.DomEvent.getMousePosition) {
+            const originalGetMousePosition = L.DomEvent.getMousePosition;
+            L.DomEvent.getMousePosition = function (e, container) {
+                const point = originalGetMousePosition.call(L.DomEvent, e, container);
+                if (window.currentDashboardScale && window.currentDashboardScale !== 1) {
+                    return point.divideBy(window.currentDashboardScale);
+                }
+                return point;
+            };
+        }
+
+        // 4. 자동 저장 (LocalStorage)
+        const dashDataKey = 'dash_auto_save_data';
+        
+        function saveDashboardData() {
+            const data = {};
+            document.querySelectorAll('[data-save]').forEach(el => {
+                const key = el.getAttribute('data-save');
+                // input/select는 value, div/span/td는 innerHTML
+                data[key] = el.value !== undefined ? el.value : el.innerHTML;
+            });
+            // 위기 경보 상태 별도 저장
+            const alertSelect = document.getElementById('alertLevel');
+            if(alertSelect) data['alert-level-val'] = alertSelect.value;
+            
+            localStorage.setItem(dashDataKey, JSON.stringify(data));
+        }
+
+        function loadDashboardData() {
+            const savedStr = localStorage.getItem(dashDataKey);
+            if (!savedStr) return;
+            try {
+                const data = JSON.parse(savedStr);
+                document.querySelectorAll('[data-save]').forEach(el => {
+                    const key = el.getAttribute('data-save');
+                    if (data[key] !== undefined) {
+                        if (el.value !== undefined) el.value = data[key];
+                        else el.innerHTML = data[key];
+                    }
+                });
+                
+                if (data['alert-level-val']) {
+                    const alertSelect = document.getElementById('alertLevel');
+                    if (alertSelect) {
+                        alertSelect.value = data['alert-level-val'];
+                        changeAlertLevel(data['alert-level-val']); // 색상 반영
+                    }
+                }
+            } catch(e) { console.error('Dashboard Load Error', e); }
+        }
+
+        // 입력 발생 시마다 저장 이벤트 바인딩
+        document.querySelectorAll('[data-save]').forEach(el => {
+            el.addEventListener('input', saveDashboardData);
+            // contenteditable은 blur시에도 한번더 안전하게 저장
+            if (el.getAttribute('contenteditable') === 'true') {
+                el.addEventListener('blur', saveDashboardData);
+            }
+        });
+
+        // 시작 시 데이터 로드
+        window.addEventListener('DOMContentLoaded', loadDashboardData);
+
+        // 기존 웰컴 모달 '새 작업 시작(초기화)' 덮어쓰기
+        const originalStartNew = window.startNewOperation;
+        window.startNewOperation = function() {
+            const savedMap = localStorage.getItem('gps_sit_data');
+            const savedDash = localStorage.getItem(dashDataKey);
+            const hasData = (savedMap && savedMap !== '[]') || (savedDash && savedDash.length > 5 && savedDash !== '{}');
+            
+            // 데이터가 없을 경우 타이핑 묻지 않고 즉각 통과
+            if (!hasData) {
+                if (typeof originalStartNew === 'function') originalStartNew();
+                else {
+                    document.getElementById('welcomeOverlay').style.display = 'none';
+                }
+                return;
+            }
+
+            const confirmText = prompt("기존 작업이 완전히 삭제됩니다.\n진행하시려면 '초기화'를 입력해주세요.");
+            if (confirmText === '초기화') {
+                localStorage.removeItem(dashDataKey); // 대시보드 데이터 삭제
+                if (typeof originalStartNew === 'function') originalStartNew(); // 기존 지도 데이터 삭제
+                else {
+                    localStorage.removeItem('loraMapState');
+                    localStorage.removeItem('gps_sit_data');
+                    location.reload();
+                }
+            } else {
+                alert("초기화가 취소되었습니다.");
+            }
+        };
+    </script>
+</body>
+</html>
