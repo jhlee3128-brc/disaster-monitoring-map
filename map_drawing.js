@@ -1,4 +1,4 @@
-﻿        let savedCenter = [37.01571, 128.27911];
+        let savedCenter = [37.01571, 128.27911];
         let savedZoom = 10;
         try {
             const savedStateStr = localStorage.getItem('loraMapState');

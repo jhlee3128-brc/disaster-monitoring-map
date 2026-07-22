@@ -1,4 +1,4 @@
-﻿(function() {
+(function() {
     let leafletMap = null; // Renamed to avoid shadowing the global 'map' instance variable
 
     const nodes = {}; // id -> { marker, lastSeen, battery, snr, lat, lng, isLocal }

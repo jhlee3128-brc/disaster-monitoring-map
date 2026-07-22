@@ -1,4 +1,4 @@
-﻿        :root {
+        :root {
             --glass-bg: rgba(255, 255, 255, 0.82);
             --glass-border: rgba(255, 255, 255, 0.45);
             --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
@@ -503,6 +503,9 @@
             top: 0; left: 0; width: 320px; height: 1080px;
             box-shadow: 5px 0 15px rgba(0,0,0,0.4);
             padding: 20px; box-sizing: border-box;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
         }
 
         #right-panel {
@@ -572,3 +575,129 @@
             animation: spin 1s linear infinite; margin-bottom: 20px;
         }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+/* 신규 동원 현황 카드 UI 스타일 */
+.stat-card {
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: auto;
+    border: 1px solid rgba(255,255,255,0.4);
+    box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    display: flex;
+    flex-direction: column;
+}
+.stat-header {
+    background-color: #0b3d7a;
+    padding: 2px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.stat-header .title {
+    color: #f1c40f;
+    font-size: 26px;
+    font-weight: 900;
+    text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+    letter-spacing: 2px;
+}
+.stat-header .total-group {
+    font-size: 24px;
+    font-weight: bold;
+    display: flex;
+    align-items: baseline;
+}
+.stat-header .total-num {
+    color: #f1c40f;
+    margin-right: 6px;
+    font-size: 32px;
+}
+.stat-header .unit {
+    color: white;
+    font-size: 20px;
+}
+.stat-body {
+    background-color: #f2f2f2;
+    color: #111;
+    padding: 10px 12px;
+}
+.stat-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    row-gap: 6px;
+    column-gap: 5px;
+}
+.stat-grid-2 > .stat-item:nth-child(even) {
+    position: relative;
+    padding-left: 9px;
+}
+.stat-grid-2 > .stat-item:nth-child(even)::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: -3px;
+    height: calc(100% + 6px);
+    width: 1px;
+    background-color: rgba(200, 200, 200, 0.4);
+    display: block;
+}
+.stat-grid-1 {
+    display: grid;
+    grid-template-columns: 1fr;
+    row-gap: 6px;
+}
+.stat-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 16px;
+    font-weight: 900;
+}
+.stat-item .label {
+    white-space: pre;
+    display: flex;
+    align-items: center;
+}
+.stat-item .val-input {
+    width: 65px;
+    text-align: right;
+    border: none;
+    background: transparent;
+    font-weight: 900;
+    font-size: 16px;
+    outline: none;
+    color: #111;
+    padding: 0;
+    font-family: inherit;
+}
+.stat-item .val-input:focus {
+    background: rgba(0,0,0,0.05);
+    border-radius: 2px;
+}
+.stat-item .val-text-input {
+    flex: 1;
+    text-align: left;
+    border: none;
+    background: transparent;
+    font-weight: 900;
+    font-size: 15px;
+    outline: none;
+    color: #111;
+    padding: 2px 4px;
+    margin-left: 5px;
+    font-family: inherit;
+    min-width: 0; /* 글자가 길어져도 레이아웃을 뚫고 나가지 못하게 물리적 차단 */
+    box-sizing: border-box;
+    width: 100%;
+}
+.stat-item .val-text-input:focus {
+    background: rgba(0,0,0,0.05);
+    border-radius: 2px;
+}
+.stat-header.center-title {
+    justify-content: center;
+}
+.stat-header.center-title .title {
+    color: white;
+    font-size: 26px;
+    letter-spacing: 2px;
+}
