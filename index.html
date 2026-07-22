@@ -610,6 +610,24 @@
         <div id="dashboard-container">
             <!-- 좌측 패널 -->
             <div id="left-panel" class="panel-outer">
+                <!-- 신규: 초기대응 위기경보 설정 영역 -->
+                <div style="text-align: center; margin-bottom: 25px; border-bottom: 2px solid rgba(255,255,255,0.3); padding-bottom: 20px;">
+                    <div style="font-size: 26px; font-weight: 900; letter-spacing: 3px; color: #f1c40f; margin-bottom: 12px; text-shadow: 1px 1px 3px rgba(0,0,0,0.5);">초기대응</div>
+                    <div style="display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 12px;">
+                        <span style="font-size: 18px; font-weight: bold;">위기경보</span>
+                        <select id="alertLevel" onchange="changeAlertLevel(this.value)" style="font-size: 18px; font-weight: bold; padding: 4px 8px; background: rgba(0,0,0,0.6); color: white; border: 1px solid white; border-radius: 5px; outline: none; cursor: pointer;">
+                            <option value="blue">관심</option>
+                            <option value="yellow">주의</option>
+                            <option value="orange">경계</option>
+                            <option value="red" selected>심각</option>
+                        </select>
+                        <span style="font-size: 18px; font-weight: bold;">단계</span>
+                    </div>
+                    <div contenteditable="true" data-save="alert-time" style="font-size: 15px; font-weight: bold; background: rgba(255,255,255,0.15); padding: 6px; border-radius: 4px; border: 1px dashed rgba(255,255,255,0.4); outline: none;">
+                        26년 07월 22일 수요일 17시 00분 발효
+                    </div>
+                </div>
+
                 <div class="dash-title">동원 현황</div>
                 
                 <table class="dash-table">
@@ -733,15 +751,8 @@
             </div>
 
             <!-- 중앙 상단 헤더 -->
-            <div id="header-panel" class="panel-outer theme-blue">
-                <!-- 위기 경보 선택 -->
-                <select id="alertLevel" onchange="changeAlertLevel(this.value)" style="position: absolute; left: 20px; top: 30px; font-size: 18px; font-weight: bold; padding: 5px 10px; background: rgba(0,0,0,0.5); color: white; border: 1px solid white; border-radius: 5px;">
-                    <option value="blue">초기 대응 [관심]</option>
-                    <option value="yellow">초기 대응 [주의]</option>
-                    <option value="orange">초기 대응 [경계]</option>
-                    <option value="red" selected>초기 대응 [심각]</option>
-                </select>
-                <div contenteditable="true" data-save="main-title" style="flex: 1; text-align: center;">
+            <div id="header-panel" class="panel-outer theme-red">
+                <div contenteditable="true" data-save="main-title" style="flex: 1; text-align: center; font-size: 34px; font-weight: 900; letter-spacing: 2px; text-shadow: 2px 2px 5px rgba(0,0,0,0.6); outline: none;">
                     "충청북도 단양군 단양읍" 산불 상황도
                 </div>
                 <button id="captureBtn" onclick="captureDashboard()" style="position: absolute; right: 20px; top: 30px; background: #34495e; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold;">📷 이미지 저장</button>
@@ -3589,14 +3600,13 @@
                 btn.style.background = "#bdc3c7";
                 btn.style.cursor = "not-allowed";
             }
-        } else if (!hasMap) {
-            // 대시보드 텍스트는 있는데 상황도 객체가 없는 경우
+        } else if (!hasMap && hasDash) {
+            // 지도에 그린 객체(상황도)는 없고, 패널(대시보드) 텍스트 데이터만 있는 경우
+            // 이어서 하기를 허용해야 대시보드 데이터를 살릴 수 있으므로 활성화 상태 유지!
             const btn = document.getElementById('btnLoadPrevious');
             if(btn) {
-                btn.disabled = true;
-                btn.innerText = "🟠 이전 작업 이어서 하기 (저장된 상황도 없음)";
-                btn.style.background = "#bdc3c7";
-                btn.style.cursor = "not-allowed";
+                // 버튼 텍스트만 살짝 변경해서 사용자에게 알려줌
+                btn.innerText = "🟠 대시보드 이어서 하기 (상황도 객체 없음)";
             }
         }
     });
