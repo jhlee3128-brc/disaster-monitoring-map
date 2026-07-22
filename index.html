@@ -48,7 +48,7 @@
                         </select>
                         <span style="font-size: 25px; font-weight: bold; white-space: nowrap;">단계</span>
                     </div>
-                    <input type="text" data-save="alert-time-v2" value="0000년 00월 00일(0) 00:00 발효" maxlength="32" style="width: 96%; box-sizing: border-box; text-align: center; font-size: 17px; font-weight: bold; background: rgba(255,255,255,0.15); padding: 8px; border-radius: 4px; border: 1px dashed rgba(255,255,255,0.4); outline: none; color: inherit; font-family: inherit;">
+                    <input type="text" data-save="alert-time-v2" value="00년 00월 00일(0) 00:00 발효" maxlength="32" style="width: 96%; box-sizing: border-box; text-align: center; font-size: 17px; font-weight: bold; background: rgba(255,255,255,0.15); padding: 8px; border-radius: 4px; border: 1px dashed rgba(255,255,255,0.4); outline: none; color: inherit; font-family: inherit;">
                 </div>
 
                 <div style="text-align: center; font-size: 28px; font-weight: 900; color: white; padding-bottom: 15px; border-bottom: 2px solid rgba(255,255,255,0.3); margin-bottom: 15px; letter-spacing: 3px; text-shadow: 1px 1px 2px rgba(0,0,0,0.5);">동원 현황</div>
@@ -157,42 +157,135 @@
             </div>
 
             <!-- 우측 패널 -->
-            <div id="right-panel" class="panel-outer">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                    <div style="font-size: 28px; font-weight:bold; color: #f1c40f;" contenteditable="true" data-save="report-num">1 보</div>
-                    <div style="font-size: 16px; font-weight:bold;" contenteditable="true" data-save="report-time">2026-07-22 (수) 16:00 기준</div>
+            <div id="right-panel" class="panel-outer" style="display: flex; flex-direction: column; gap: 10px;">
+                <!-- 최상단 타이틀 -->
+                <div style="display: flex; flex-direction: column; padding: 10px 10px 5px 10px; background: rgba(0,0,0,0.4); border-radius: 8px; border: 1px solid rgba(245, 158, 11, 0.5); box-shadow: 0 0 10px rgba(245, 158, 11, 0.2);">
+                    <input type="text" data-save="report-num" value="0보" style="width: 100%; text-align: center; font-size: 34px; font-weight: 900; color: #fbbf24; text-shadow: 0 0 5px rgba(245, 158, 11, 0.8); background: transparent; border: none; outline: none; margin-bottom: 5px; font-family: inherit;">
+                    <input type="text" data-save="report-time" value="00년 00월 00일(0) 00:00 기준" style="width: 100%; text-align: right; font-size: 20px; font-weight: bold; color: #ef4444; background: transparent; border: none; outline: none; font-family: inherit;">
                 </div>
                 
-                <div style="background: #152a45; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
-                    <div style="font-size: 24px; font-weight:bold;">진화율</div>
-                    <div style="font-size: 32px; font-weight:bold; color: #4ade80;"><span contenteditable="true" data-save="progress-rate">0</span> %</div>
-                </div>
-                
-                <div style="font-size: 14px; line-height: 1.8; margin-bottom: 20px;">
-                    <div>▶ 산불영향구역 : <span contenteditable="true" data-save="r-area" style="float:right;">0.0 ha</span></div>
-                    <div>▶ 잔 여 화 선 : <span contenteditable="true" data-save="r-line" style="float:right;">0.0 km</span></div>
-                    <div style="color: #a0b2c6; font-size: 12px; margin-left: 15px;">
-                        [전체] <span contenteditable="true" data-save="r-total">0.0</span> km &nbsp;|&nbsp; 
-                        [완료] <span contenteditable="true" data-save="r-done">0.0</span> km
-                    </div>
-                </div>
-                
-                <div class="dash-title">풍향 / 풍속</div>
-                <div style="display: flex; justify-content: space-around; align-items: center; margin-bottom: 20px;">
-                    <div style="text-align: center;">
-                        <div style="font-size: 12px; margin-bottom:5px;">&lt; 현재 &gt;</div>
-                        <!-- 풍향 화살표 UI 영역 -->
-                        <div style="width: 80px; height: 80px; background: rgba(255,255,255,0.1); border-radius: 50%; display: flex; justify-content: center; align-items: center; margin: 0 auto 10px auto;">
-                            <div style="font-size: 40px; color: #3498db;">➡</div>
+                <!-- 진화율 카드 -->
+                <div class="stat-card" style="margin-bottom: 0;">
+                    <div class="stat-header">
+                        <div class="title">진화율</div>
+                        <div class="total-group">
+                            <input type="text" readonly class="val-text-input total-num" data-save="progress-rate" value="0.0" style="width: 85px; text-align: right; color: #f1c40f; font-weight: 900; font-size: 32px; padding: 0; outline: none; cursor: default; background: transparent; border: none; margin-right: 6px;">
+                            <span class="unit">%</span>
                         </div>
-                        <div>풍향: <span contenteditable="true" data-save="wind-dir">서 풍</span></div>
-                        <div>평균: <span contenteditable="true" data-save="wind-spd">0.7</span> m/s</div>
+                    </div>
+                    <div class="stat-body stat-grid-1" style="gap: 8px;">
+                        <div class="stat-item" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px; font-size: 20px;">
+                            <div class="label" style="width: 125px;">발생원인</div>
+                            <input type="text" class="val-text-input" data-save="r-cause" value="미상" style="flex: 1; text-align: right; font-size: 20px;">
+                            <span style="background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid #4ade80; border-radius: 12px; padding: 2px 8px; font-size: 13px; margin-left: 8px;">추정</span>
+                        </div>
+                        <div class="stat-item" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px; font-size: 20px;">
+                            <div class="label" style="width: 125px;">산불영향구역</div>
+                            <input type="text" class="val-text-input" data-save="r-area" value="0.0" style="flex: 1; text-align: right; color: #ef4444; font-weight: bold; font-size: 20px;">
+                            <span style="margin-left: 4px; font-size: 14px;">ha</span>
+                            <span style="background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid #4ade80; border-radius: 12px; padding: 2px 8px; font-size: 13px; margin-left: 8px;">추정</span>
+                        </div>
+                        <div class="stat-item" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px; font-size: 20px;">
+                            <div class="label" style="width: 125px;">잔여화선</div>
+                            <input type="text" class="val-text-input" data-save="r-line" value="0.0" style="flex: 1; text-align: right; color: #ef4444; font-weight: bold; font-size: 20px;">
+                            <span style="margin-left: 4px; font-size: 14px;">km</span>
+                            <span style="background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid #4ade80; border-radius: 12px; padding: 2px 8px; font-size: 13px; margin-left: 8px;">추정</span>
+                        </div>
+                        <div class="stat-item" style="justify-content: flex-end; font-size: 16px; color: #94a3b8; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px;">
+                            [전체] <input type="text" class="val-text-input progress-calc" data-save="r-total" value="0.0" style="width: 50px; text-align: center; margin: 0 4px; font-size: 16px; padding: 0;"> km 
+                            <span style="margin: 0 10px;">|</span>
+                            [완료] <input type="text" class="val-text-input progress-calc" data-save="r-done" value="0.0" style="width: 50px; text-align: center; margin: 0 4px; font-size: 16px; padding: 0;"> km
+                        </div>
+                        <div class="stat-item" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px; font-size: 20px;">
+                            <div class="label" style="width: 125px;">주민대피</div>
+                            <input type="text" class="val-text-input" data-save="r-evac" value="- 명" style="flex: 1; text-align: right; color: #ef4444; font-size: 20px;">
+                        </div>
+                        <div class="stat-item" style="font-size: 20px;">
+                            <div class="label" style="width: 125px;">인명/시설피해</div>
+                            <input type="text" class="val-text-input" data-save="r-dmg" value="- / -" style="flex: 1; text-align: right; color: #ef4444; font-size: 20px;">
+                        </div>
                     </div>
                 </div>
                 
-                <div class="dash-title">주요시설</div>
-                <div contenteditable="true" data-save="key-facil" style="min-height: 80px; border: 1px solid rgba(255,255,255,0.3); padding: 10px; font-size: 13px;">
-                    - <br>- 
+                <!-- 풍향 / 풍속 카드 -->
+                <div class="stat-card" style="margin-bottom: 0;">
+                    <div class="stat-header center-title">
+                        <div class="title">풍향 / 풍속</div>
+                    </div>
+                    <div class="stat-body stat-grid-2">
+                        <!-- 현재 -->
+                        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                            <div style="font-size: 13px; font-weight: bold; margin-bottom: 10px;">&lt; 현재 &gt;</div>
+                            <div style="width: 100px; height: 100px; border-radius: 50%; display: flex; justify-content: center; align-items: center; margin: 0 auto 10px auto; position: relative;">
+                                <canvas id="wind-compass" width="100" height="100"></canvas>
+                            </div>
+                            <div style="display: flex; align-items: center; width: 100%; margin-bottom: 4px; font-size: 14px; font-weight: bold;">
+                                <span style="width: 60px;">풍향 : </span>
+                                <input type="text" readonly class="val-text-input" data-save="wind-dir" value="서풍" style="flex: 1; text-align: right; color: #ef4444; cursor: pointer; user-select: none; outline: none;" title="풍향계 그림을 클릭하여 방향을 설정하세요.">
+                            </div>
+                            <div style="display: flex; align-items: center; width: 100%; margin-bottom: 4px; font-size: 14px; font-weight: bold;">
+                                <span style="width: 60px;">평균 : </span>
+                                <input type="text" class="val-text-input" data-save="wind-spd" value="0.7" style="width: 40px; text-align: right; color: #ef4444; margin-left: auto;">
+                                <span style="margin-left: 4px; color: #3b82f6;">m/s</span>
+                            </div>
+                            <div style="display: flex; align-items: center; width: 100%; font-size: 14px; font-weight: bold;">
+                                <span style="width: 60px;">순간 : </span>
+                                <input type="text" class="val-text-input" data-save="wind-max" value="0" style="width: 40px; text-align: right; color: #ef4444; margin-left: auto;">
+                                <span style="margin-left: 4px; color: #3b82f6;">m/s</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 예측 -->
+                        <div style="display: flex; flex-direction: column; align-items: center; padding-top: 25px;">
+                            <div style="font-size: 13px; font-weight: bold; margin-bottom: 10px; color: #3b82f6;">&lt; 예측 &gt;</div>
+                            
+                            <div style="display: flex; align-items: center; width: 100%; margin-bottom: 10px;">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="2" style="margin-right: 5px;">
+                                    <polyline points="9 18 15 12 9 6"></polyline>
+                                </svg>
+                                <div style="flex: 1;">
+                                    <input type="text" class="val-text-input" data-save="fcast-time-1" value="10:00~12:00" style="width: 100%; text-align: right; color: #3b82f6; font-size: 12px; margin-bottom: 2px;">
+                                    <div style="display: flex; justify-content: flex-end; align-items: center; gap: 4px; font-size: 12px;">
+                                        <input type="text" class="val-text-input" data-save="fcast-dir-1" value="서풍" style="width: 40px; text-align: right;">
+                                        <input type="text" class="val-text-input" data-save="fcast-spd-1" value="0" style="width: 25px; text-align: right;">m/s
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style="display: flex; align-items: center; width: 100%;">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="2" style="margin-right: 5px;">
+                                    <polyline points="9 18 15 12 9 6"></polyline>
+                                </svg>
+                                <div style="flex: 1;">
+                                    <input type="text" class="val-text-input" data-save="fcast-time-2" value="13:00~15:00" style="width: 100%; text-align: right; color: #3b82f6; font-size: 12px; margin-bottom: 2px;">
+                                    <div style="display: flex; justify-content: flex-end; align-items: center; gap: 4px; font-size: 12px;">
+                                        <input type="text" class="val-text-input" data-save="fcast-dir-2" value="서풍" style="width: 40px; text-align: right;">
+                                        <input type="text" class="val-text-input" data-save="fcast-spd-2" value="0" style="width: 25px; text-align: right;">m/s
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 주요시설 카드 -->
+                <div class="stat-card" style="margin-bottom: 0;">
+                    <div class="stat-header center-title">
+                        <div class="title" style="color: #a3e635;">주요시설</div>
+                    </div>
+                    <div class="stat-body" style="padding: 10px;">
+                        <textarea class="val-text-input" data-save="key-facil" placeholder="-&#10;-&#10;-" style="width: 100%; min-height: 70px; resize: none; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; padding: 8px; color: white; font-family: inherit; font-size: 13px; outline: none; box-sizing: border-box;"></textarea>
+                    </div>
+                </div>
+
+                <!-- 범례 카드 -->
+                <div class="stat-card">
+                    <div class="stat-header center-title">
+                        <div class="title" style="color: #a3e635;">범례</div>
+                    </div>
+                    <div id="dynamic-legend" class="stat-body" style="display: flex; flex-wrap: wrap; gap: 10px 15px; min-height: 40px; padding: 10px; font-size: 12px; align-items: center;">
+                        <!-- 자동 생성 영역 -->
+                    </div>
                 </div>
             </div>
 
