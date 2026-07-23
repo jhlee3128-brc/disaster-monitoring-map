@@ -215,7 +215,7 @@
                 </div>
                 
                 <!-- 풍향 / 풍속 카드 -->
-                <div class="stat-card" style="margin-bottom: 0;">
+                <div class="stat-card" style="margin-bottom: 0; position: relative; overflow: visible;">
                     <div class="stat-header center-title">
                         <div class="title">풍향 / 풍속</div>
                     </div>
@@ -234,24 +234,11 @@
 
                             <div style="display: flex; align-items: center; width: 100%; margin-bottom: 6px; font-size: 13px; font-weight: bold;">
                                 <span style="width: 55px; color: #94a3b8;">풍향</span>
-                                <select class="val-text-input" id="current-wind-dir" data-save="wind-dir" style="flex: 1; text-align: right; color: #ef4444; background: transparent; border: none; outline: none; appearance: none; -webkit-appearance: none; direction: rtl; cursor: pointer;">
-                                    <option value="북풍">북풍</option>
-                                    <option value="북북동풍">북북동풍</option>
-                                    <option value="북동풍">북동풍</option>
-                                    <option value="동북동풍">동북동풍</option>
-                                    <option value="동풍">동풍</option>
-                                    <option value="동남동풍">동남동풍</option>
-                                    <option value="남동풍">남동풍</option>
-                                    <option value="남남동풍">남남동풍</option>
-                                    <option value="남풍">남풍</option>
-                                    <option value="남남서풍">남남서풍</option>
-                                    <option value="남서풍">남서풍</option>
-                                    <option value="서남서풍">서남서풍</option>
-                                    <option value="서풍" selected>서풍</option>
-                                    <option value="서북서풍">서북서풍</option>
-                                    <option value="북서풍">북서풍</option>
-                                    <option value="북북서풍">북북서풍</option>
-                                </select>
+                                <div id="current-wind-trigger" class="val-text-input" style="flex: 1; text-align: right; color: #ef4444; cursor: pointer; position: relative; user-select: none;">
+                                    <span id="current-wind-text">서풍</span>
+                                    <span style="font-size: 10px; margin-left: 4px; color: rgba(255,255,255,0.4);">▼</span>
+                                </div>
+                                <input type="hidden" id="current-wind-dir" data-save="wind-dir" value="서풍">
                             </div>
 
                             <div style="display: flex; align-items: center; width: 100%; margin-bottom: 6px; font-size: 13px; font-weight: bold;">
@@ -271,6 +258,16 @@
                         <div style="padding: 4px 8px; display: flex; flex-direction: column;">
                             <div style="font-size: 14px; font-weight: bold; color: #000000; margin-bottom: 4px;">예측</div>
                             <!-- TODO: 예측 풍향/풍속 관련 신규 UI 입력 -->
+                        </div>
+                    </div>
+                    
+                    <!-- 16방위 비주얼 팝오버 -->
+                    <div id="radial-compass-popover" style="display: none; position: absolute; left: 0; right: 0; top: 100%; z-index: 9999; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(8px); border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 10px 30px rgba(0,0,0,0.8); margin-top: 10px;">
+                        <div style="position: relative; width: 100%; padding-bottom: 100%;">
+                            <div id="radial-compass-inner" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0;">
+                                <div id="radial-compass-center" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.2); display: flex; justify-content: center; align-items: center; color: rgba(255,255,255,0.8); font-weight: 900; font-size: 18px; pointer-events: none;">+</div>
+                                <!-- JS Inject -->
+                            </div>
                         </div>
                     </div>
                 </div>

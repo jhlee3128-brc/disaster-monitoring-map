@@ -553,3 +553,116 @@ window.addEventListener('DOMContentLoaded', () => {
         if (typeof window.updateWindArrowSVG === 'function') window.updateWindArrowSVG();
     }, 600);
 });
+
+
+
+
+
+
+// --- 16방위 비주얼 팝오버(Radial Dial) 구현 로직 ---
+function initRadialDial() {
+    const triggerBtn = document.getElementById('current-wind-trigger');
+    const triggerText = document.getElementById('current-wind-text');
+    const hiddenInput = document.getElementById('current-wind-dir');
+    const popover = document.getElementById('radial-compass-popover');
+    const inner = document.getElementById('radial-compass-inner');
+    const center = document.getElementById('radial-compass-center');
+    
+    if (!triggerBtn || !popover || !inner || !window.windDirectionsList) return;
+    if (popover.dataset.initialized) return;
+    popover.dataset.initialized = "true";
+
+    setTimeout(() => {
+        if (hiddenInput && triggerText) {
+            triggerText.innerText = hiddenInput.value;
+        }
+    }, 200);
+
+    const radiusPct = 38; 
+    
+    window.windDirectionsList.forEach(dir => {
+        const btn = document.createElement('div');
+        btn.className = 'compass-btn';
+        if (dir.deg % 90 === 0) btn.classList.add('main-dir');
+        
+        let paddedName = dir.name;
+        if (dir.name.length === 1) paddedName = '  ' + dir.name + '  '; 
+        else if (dir.name.length === 2) paddedName = ' ' + dir.name + ' '; 
+        
+        btn.innerText = paddedName;
+        btn.dataset.deg = dir.deg;
+        btn.dataset.fullName = dir.name.endsWith('풍') ? dir.name : dir.name + '풍';
+        
+        const radian = (dir.deg - 90) * (Math.PI / 180);
+        const xPct = 50 + Math.cos(radian) * radiusPct;
+        const yPct = 50 + Math.sin(radian) * radiusPct;
+        
+        btn.style.position = 'absolute';
+        btn.style.left = xPct + '%';
+        btn.style.top = yPct + '%';
+        
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.querySelectorAll('.compass-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            triggerText.innerText = btn.dataset.fullName;
+            hiddenInput.value = btn.dataset.fullName;
+            if (window.updateWindArrowSVG) window.updateWindArrowSVG();
+            hiddenInput.dispatchEvent(new Event('input', { bubbles: true }));
+            hiddenInput.dispatchEvent(new Event('change', { bubbles: true }));
+            if (typeof saveAutoData === 'function') saveAutoData();
+            closePopover();
+        });
+        
+        inner.appendChild(btn);
+    });
+    
+    setTimeout(() => {
+        const initVal = (hiddenInput.value || '서풍').replace(/풍/g, '');
+        inner.querySelectorAll('.compass-btn').forEach(b => {
+            // 비교할 때는 공백 제거 후 비교
+            if (b.innerText.trim() === initVal) b.classList.add('active');
+        });
+    }, 250);
+
+    function openPopover() {
+        popover.style.display = 'block';
+        popover.style.opacity = '0';
+        popover.style.transform = 'scale(0.95)';
+        popover.offsetHeight;
+        popover.style.opacity = '1';
+        popover.style.transform = 'scale(1)';
+    }
+    function closePopover() {
+        popover.style.opacity = '0';
+        popover.style.transform = 'scale(0.95)';
+        setTimeout(() => { popover.style.display = 'none'; }, 200);
+    }
+    
+    triggerBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (popover.style.display === 'none' || popover.style.display === '') {
+            openPopover();
+        } else {
+            closePopover();
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        if (popover.style.display === 'block' && !popover.contains(e.target) && !triggerBtn.contains(e.target)) {
+            closePopover();
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && popover.style.display === 'block') {
+            closePopover();
+        }
+    });
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initRadialDial);
+} else {
+    initRadialDial();
+}
