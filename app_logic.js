@@ -142,11 +142,39 @@
             if (!savedStr) return;
             try {
                 const data = JSON.parse(savedStr);
+                // 과거 데이터 호환성 패치: 주민대피(r-evac) 항목에 '명'이 포함되어 저장된 경우 숫자만 추출
+                if (data['r-evac'] && data['r-evac'].includes('명')) {
+                    const numMatch = data['r-evac'].match(/\d+/);
+                    data['r-evac'] = numMatch ? numMatch[0] : '0';
+                }
+                
+                // 과거 데이터 호환성 패치: 인명/시설피해(r-dmg) 단일 필드를 두 개로 분할
+                if (data['r-dmg']) {
+                    const parts = data['r-dmg'].split('/');
+                    const humanPart = parts[0] ? parts[0].match(/\d+/) : null;
+                    const facilPart = parts[1] ? parts[1].match(/\d+/) : null;
+                    if (!data['r-dmg-human']) data['r-dmg-human'] = humanPart ? humanPart[0] : '0';
+                    if (!data['r-dmg-facil']) data['r-dmg-facil'] = facilPart ? facilPart[0] : '0';
+                    delete data['r-dmg'];
+                }
+
                 document.querySelectorAll('[data-save]').forEach(el => {
                     const key = el.getAttribute('data-save');
                     if (data[key] !== undefined) {
-                        if (el.value !== undefined) el.value = data[key];
-                        else el.innerHTML = data[key];
+                        let valToSet = data[key];
+                        
+                        // 과거 데이터 호환성 패치: 빈 문자열로 저장되어 있던 값 복원
+                        if (valToSet === '') {
+                            if (el.classList.contains('auto-calc')) valToSet = '0';
+                            if (el.classList.contains('progress-calc')) valToSet = '0.0';
+                        }
+                        
+                        // 로드 시점에 format-number 클래스가 있으면 포맷 적용
+                        if (el.classList.contains('format-number')) {
+                            valToSet = formatNumberWithCommas(String(valToSet));
+                        }
+                        if (el.value !== undefined) el.value = valToSet;
+                        else el.innerHTML = valToSet;
                     }
                 });
                 
@@ -275,121 +303,42 @@
 
 // ======== [동적 우측 패널 기능 시작] ======== //
 
-// 1. 풍향 화살표 자동 회전 로직
-// 1. 풍향 화살표 자동 회전 로직 (Canvas 기반)
+// 1. 심플 풍향 화살표 (SVG 기반) 회전 로직
 window.windDirectionsList = [
-    { name: "북", deg: 0 }, { name: "북북동", deg: 22.5 }, { name: "북동", deg: 45 }, { name: "동북동", deg: 67.5 },
-    { name: "동", deg: 90 }, { name: "동남동", deg: 112.5 }, { name: "남동", deg: 135 }, { name: "남남동", deg: 157.5 },
-    { name: "남", deg: 180 }, { name: "남남서", deg: 202.5 }, { name: "남서", deg: 225 }, { name: "서남서", deg: 247.5 },
-    { name: "서", deg: 270 }, { name: "서북서", deg: 292.5 }, { name: "북서", deg: 315 }, { name: "북북서", deg: 337.5 }
+    { name: "북", deg: 0, abbr: "N" }, { name: "북북동", deg: 22.5, abbr: "NNE" }, { name: "북동", deg: 45, abbr: "NE" }, { name: "동북동", deg: 67.5, abbr: "ENE" },
+    { name: "동", deg: 90, abbr: "E" }, { name: "동남동", deg: 112.5, abbr: "ESE" }, { name: "남동", deg: 135, abbr: "SE" }, { name: "남남동", deg: 157.5, abbr: "SSE" },
+    { name: "남", deg: 180, abbr: "S" }, { name: "남남서", deg: 202.5, abbr: "SSW" }, { name: "남서", deg: 225, abbr: "SW" }, { name: "서남서", deg: 247.5, abbr: "WSW" },
+    { name: "서", deg: 270, abbr: "W" }, { name: "서북서", deg: 292.5, abbr: "WNW" }, { name: "북서", deg: 315, abbr: "NW" }, { name: "북북서", deg: 337.5, abbr: "NNW" }
 ];
 
-window.updateWindArrow = function(dirText) {
-    const canvas = document.getElementById('wind-compass');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const width = canvas.width;
-    const height = canvas.height;
-    const centerX = width / 2;
-    const centerY = height / 2;
-    const radius = width / 2 - 15;
-
-    let cleanText = dirText.replace(/풍/g, '').replace(/\s+/g, '');
-    let degree = 270; // Default (서풍 = 270)
-
-    let match = window.windDirectionsList.find(d => d.name === cleanText);
+window.updateWindArrowSVG = function() {
+    const inputEl = document.getElementById('current-wind-dir');
+    const arrowEl = document.getElementById('current-wind-arrow');
+    if (!inputEl || !arrowEl) return;
+    
+    let text = inputEl.value.trim().toUpperCase();
+    let cleanText = text.replace(/풍/g, '').replace(/\s+/g, '');
+    
+    // 서풍을 기본값으로 설정
+    let degree = 270; 
+    let match = window.windDirectionsList.find(d => d.name === cleanText || d.abbr === cleanText);
+    
     if (match) {
         degree = match.deg;
     } else {
         const sorted = [...window.windDirectionsList].sort((a,b) => b.name.length - a.name.length);
-        for(let k of sorted) {
-            if(cleanText.includes(k.name)) {
+        for (let k of sorted) {
+            if (cleanText.includes(k.name)) {
                 degree = k.deg;
                 break;
             }
         }
     }
-
-    // 캔버스 초기화
-    ctx.clearRect(0, 0, width, height);
-
-    // 바깥쪽 링
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // 16방위 눈금 (Ticks)
-    for (let i = 0; i < 16; i++) {
-        const angleDeg = i * 22.5;
-        const angleRad = (angleDeg - 90) * Math.PI / 180;
-        const isCardinal = (i % 4 === 0);
-        
-        let tickLen = isCardinal ? 6 : 3;
-        const x1 = centerX + (radius - tickLen) * Math.cos(angleRad);
-        const y1 = centerY + (radius - tickLen) * Math.sin(angleRad);
-        const x2 = centerX + radius * Math.cos(angleRad);
-        const y2 = centerY + radius * Math.sin(angleRad);
-
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.strokeStyle = isCardinal ? '#cbd5e1' : '#64748b';
-        ctx.lineWidth = isCardinal ? 2 : 1;
-        ctx.stroke();
-    }
-
-    // 방위 글자 (N, E, S, W)
-    ctx.font = 'bold 10px Pretendard, sans-serif';
-    ctx.fillStyle = '#94a3b8';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('N', centerX, centerY - radius + 10);
-    ctx.fillText('S', centerX, centerY + radius - 10);
-    ctx.fillText('E', centerX + radius - 10, centerY);
-    ctx.fillText('W', centerX - radius + 10, centerY);
-
-    // 화살표 그리기 (Active Angle)
-    const activeAngle = (degree - 90) * Math.PI / 180;
-    const pointerLen = radius - 15;
-
-    ctx.save();
-    ctx.translate(centerX, centerY);
-    ctx.rotate(activeAngle);
-
-    // 글로우 이펙트
-    ctx.shadowColor = '#3b82f6';
-    ctx.shadowBlur = 8;
-
-    // 화살표 머리
-    ctx.beginPath();
-    ctx.moveTo(pointerLen, 0);
-    ctx.lineTo(-6, -5);
-    ctx.lineTo(-2, 0);
-    ctx.lineTo(-6, 5);
-    ctx.closePath();
-    ctx.fillStyle = '#3b82f6';
-    ctx.fill();
-
-    // 꼬리 선
-    ctx.beginPath();
-    ctx.moveTo(-2, 0);
-    ctx.lineTo(-pointerLen + 15, 0);
-    ctx.strokeStyle = '#1d4ed8';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.restore();
-
-    // 정중앙 점
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, 3, 0, Math.PI * 2);
-    ctx.fillStyle = '#3b82f6';
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    
+    // 기상학적 표출 방식(혹은 사용자 시각적 선호도)에 맞춰 화살표 방향 180도 반전
+    degree = (degree + 180) % 360;
+    
+    arrowEl.style.transform = `rotate(${degree}deg)`;
 };
 
 // 2. 동적 범례 생성 로직
@@ -477,45 +426,7 @@ setTimeout(() => {
         });
         window.updateDynamicLegend();
         
-        const windDirInput = document.querySelector('[data-save="wind-dir"]');
-        if(windDirInput) window.updateWindArrow(windDirInput.value || windDirInput.innerText);
-
-        const compassCanvas = document.getElementById('wind-compass');
-        if(compassCanvas) {
-            compassCanvas.style.cursor = 'pointer';
-            compassCanvas.addEventListener('click', function(e) {
-                const rect = compassCanvas.getBoundingClientRect();
-                const x = e.clientX - rect.left - compassCanvas.width / 2;
-                const y = e.clientY - rect.top - compassCanvas.height / 2;
-                
-                let angleRad = Math.atan2(y, x);
-                let angleDeg = angleRad * (180 / Math.PI) + 90;
-                if (angleDeg < 0) angleDeg += 360;
-
-                let closest = window.windDirectionsList[0];
-                let minDiff = 360;
-                window.windDirectionsList.forEach(item => {
-                    let diff = Math.abs(angleDeg - item.deg);
-                    if(diff > 180) diff = 360 - diff;
-                    if(diff < minDiff) {
-                        minDiff = diff;
-                        closest = item;
-                    }
-                });
-
-                if(windDirInput) {
-                    if(windDirInput.tagName === 'INPUT') {
-                        windDirInput.value = closest.name + '풍';
-                        windDirInput.dispatchEvent(new Event('input', {bubbles: true}));
-                    }
-                    else {
-                        windDirInput.innerText = closest.name + '풍';
-                        windDirInput.dispatchEvent(new Event('input', {bubbles: true}));
-                    }
-                }
-                window.updateWindArrow(closest.name);
-            });
-        }
+        // 캔버스 초기화 로직 (삭제됨)
     }
 }, 1500);
 // ======== [동적 우측 패널 기능 끝] ======== //
@@ -527,9 +438,20 @@ window.updateProgressRate = function() {
     const rateEl = document.querySelector('[data-save="progress-rate"]');
     
     if (totalEl && doneEl && rateEl) {
-        let total = parseFloat(totalEl.value) || 0;
-        let done = parseFloat(doneEl.value) || 0;
+        let total = parseFloat(totalEl.value.replace(/,/g, '')) || 0;
+        let done = parseFloat(doneEl.value.replace(/,/g, '')) || 0;
         let rate = 0;
+        
+        // 잔여화선(r-line) 자동 계산: 전체 - 완료
+        const lineEl = document.querySelector('[data-save="r-line"]');
+        if (lineEl) {
+            let remain = total - done;
+            if (remain < 0) remain = 0;
+            let formattedRemain = formatNumberWithCommas(remain.toFixed(1));
+            if (lineEl.value !== formattedRemain) {
+                lineEl.value = formattedRemain;
+            }
+        }
         
         if (total > 0) {
             rate = (done / total) * 100;
@@ -556,6 +478,78 @@ document.querySelectorAll('.progress-calc').forEach(el => {
     });
 });
 
+// 천단위 콤마 자동 포맷팅 로직 추가
+function formatNumberWithCommas(value) {
+    if (!value) return '';
+    // 숫자, 소수점, 마이너스 기호 외 제거
+    let cleanVal = value.replace(/[^0-9.-]/g, '');
+    let parts = cleanVal.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return parts.join('.');
+}
+
+document.querySelectorAll('.format-number').forEach(el => {
+    el.addEventListener('input', function() {
+        // 커서 위치 유지를 위해 콤마 개수 변화를 추적하는 방식이 완벽하지만, 간단히 적용
+        this.value = formatNumberWithCommas(this.value);
+    });
+    el.addEventListener('blur', function() {
+        this.value = formatNumberWithCommas(this.value);
+    });
+});
+
+// 좌측 패널(헬기, 인력, 장비) 자동 합계 로직 복구
+window.updateLeftPanelTotals = function() {
+    function calcTotal(selector) {
+        let sum = 0;
+        document.querySelectorAll(selector).forEach(el => {
+            let val = parseInt(el.value.replace(/,/g, ''), 10); // 포맷팅된 콤마 무시
+            if (!isNaN(val)) sum += val;
+        });
+        return sum;
+    }
+
+    const totalHeli = document.getElementById('total-heli');
+    const totalPerson = document.getElementById('total-personnel');
+    const totalEquip = document.getElementById('total-equip');
+
+    if (totalHeli) totalHeli.innerText = formatNumberWithCommas(String(calcTotal('.heli-calc')));
+    if (totalPerson) totalPerson.innerText = formatNumberWithCommas(String(calcTotal('.person-calc')));
+    if (totalEquip) totalEquip.innerText = formatNumberWithCommas(String(calcTotal('.equip-calc')));
+};
+
+document.querySelectorAll('.auto-calc').forEach(el => {
+    el.addEventListener('input', window.updateLeftPanelTotals);
+    el.addEventListener('blur', function() {
+        if (this.value === '') {
+            this.value = '0';
+            window.updateLeftPanelTotals();
+            if (typeof saveDashboardData === 'function') saveDashboardData();
+        }
+    });
+    el.addEventListener('focus', function() {
+        if (this.value === '0') this.value = '';
+    });
+});
+
 window.addEventListener('DOMContentLoaded', () => {
-    setTimeout(window.updateProgressRate, 600);
+    // 최초 로드 시 HTML의 기본값에도 콤마 포맷팅을 적용
+    document.querySelectorAll('.format-number').forEach(el => {
+        if (el.value) el.value = formatNumberWithCommas(el.value);
+    });
+
+    // 풍향 입력 필드(드롭다운)에 화살표 연동 및 자동 저장 이벤트 추가
+    const currentWindDirInput = document.getElementById('current-wind-dir');
+    if (currentWindDirInput) {
+        currentWindDirInput.addEventListener('change', function() {
+            window.updateWindArrowSVG();
+            if (typeof saveDashboardData === 'function') saveDashboardData();
+        });
+    }
+
+    setTimeout(() => {
+        window.updateProgressRate();
+        window.updateLeftPanelTotals();
+        if (typeof window.updateWindArrowSVG === 'function') window.updateWindArrowSVG();
+    }, 600);
 });
