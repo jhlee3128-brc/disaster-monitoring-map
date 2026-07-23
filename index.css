@@ -744,3 +744,21 @@
     border-color: rgba(241, 196, 15, 0.4);
 }
 
+
+/* 분할 시간 입력칸 스타일 */
+.time-part-input {
+    width: 20px;
+    border: none;
+    background: transparent;
+    color: #0000ff;
+    font-size: 14px;
+    font-weight: 900;
+    text-align: center;
+    padding: 0;
+    margin: 0;
+    outline: none;
+}
+.time-part-input:focus {
+    background: rgba(0, 0, 255, 0.1);
+    border-radius: 2px;
+}

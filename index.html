@@ -222,42 +222,117 @@
                     <div class="stat-body" style="display: grid; grid-template-columns: 1fr 1fr; min-height: 180px; padding: 0;">
                         <!-- 현재 (5) -->
                         <div style="border-right: 0.5px solid #94a3b8; padding: 4px 8px; display: flex; flex-direction: column; align-items: center;">
-                            <div style="font-size: 14px; font-weight: bold; color: #000000; margin-bottom: 4px; align-self: flex-start;">현재</div>
+                            <div style="font-size: 17px; font-weight: bold; color: #000000; margin-bottom: 4px; align-self: flex-start;">현재</div>
                             
                             <!-- 풍향 화살표 (방향 연동형) -->
-                            <div style="width: 50px; height: 50px; display: flex; justify-content: center; align-items: center; margin: 6px 0 12px 0; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); box-shadow: inset 0 0 10px rgba(0,0,0,0.5);">
+                            <div style="width: 50px; height: 50px; display: flex; justify-content: center; align-items: center; margin: 6px 0 9px 0; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); box-shadow: inset 0 0 10px rgba(0,0,0,0.5);">
                                 <svg id="current-wind-arrow" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); transform: rotate(270deg);">
-                                    <line x1="12" y1="2" x2="12" y2="22"></line>
-                                    <polyline points="19 15 12 22 5 15"></polyline>
+                                    <line x1="12" y1="22" x2="12" y2="2"></line>
+                                            <polyline points="19 9 12 2 5 9"></polyline>
                                 </svg>
                             </div>
 
-                            <div style="display: flex; align-items: center; width: 100%; margin-bottom: 6px; font-size: 13px; font-weight: bold;">
-                                <span style="width: 55px; color: #94a3b8;">풍향</span>
-                                <div id="current-wind-trigger" class="val-text-input" style="flex: 1; text-align: right; color: #ef4444; cursor: pointer; position: relative; user-select: none;">
-                                    <span id="current-wind-text">서풍</span>
+                            <div style="display: flex; align-items: center; width: 100%; margin-bottom: 3px; font-size: 16px; font-weight: bold;">
+                                <span style="width: 65px; color: #000000;">풍향</span>
+                                <div id="current-wind-trigger" class="val-text-input wind-trigger-container" data-target-input="current-wind-dir" data-target-arrow="current-wind-arrow" data-target-text="current-wind-text" style="flex: 1; text-align: right; color: #ef4444; cursor: pointer; position: relative; user-select: none;">
+                                    <span id="current-wind-text">북풍</span>
                                     <span style="font-size: 10px; margin-left: 4px; color: rgba(255,255,255,0.4);">▼</span>
                                 </div>
-                                <input type="hidden" id="current-wind-dir" data-save="wind-dir" value="서풍">
+                                <input type="hidden" id="current-wind-dir" data-save="wind-dir" value="북풍">
                             </div>
 
-                            <div style="display: flex; align-items: center; width: 100%; margin-bottom: 6px; font-size: 13px; font-weight: bold;">
-                                <span style="width: 55px; color: #94a3b8;">평균풍속</span>
-                                <input type="text" class="val-text-input format-number" data-save="wind-spd" value="0.0" style="width: 35px; text-align: right; color: #ef4444; margin-left: auto;">
+                            <div style="display: flex; align-items: center; width: 100%; margin-bottom: 3px; font-size: 16px; font-weight: bold;">
+                                <span style="width: 65px; color: #000000;">평균풍속</span>
+                                <input type="text" class="val-text-input format-number" data-save="wind-spd" value="0.0" style="width: 42px; font-size: 16px; text-align: right; color: #ef4444; margin-left: auto; border: none; background: transparent; outline: none; padding: 0;">
                                 <span style="margin-left: 4px; color: #3b82f6;">m/s</span>
                             </div>
 
-                            <div style="display: flex; align-items: center; width: 100%; font-size: 13px; font-weight: bold;">
-                                <span style="width: 55px; color: #94a3b8;">순간풍속</span>
-                                <input type="text" class="val-text-input format-number" data-save="wind-max" value="0.0" style="width: 35px; text-align: right; color: #ef4444; margin-left: auto;">
+                            <div style="display: flex; align-items: center; width: 100%; font-size: 16px; font-weight: bold;">
+                                <span style="width: 65px; color: #000000;">순간풍속</span>
+                                <input type="text" class="val-text-input format-number" data-save="wind-max" value="0.0" style="width: 42px; font-size: 16px; text-align: right; color: #ef4444; margin-left: auto; border: none; background: transparent; outline: none; padding: 0;">
                                 <span style="margin-left: 4px; color: #3b82f6;">m/s</span>
                             </div>
                         </div>
                         
                         <!-- 예측 (5) -->
                         <div style="padding: 4px 8px; display: flex; flex-direction: column;">
-                            <div style="font-size: 14px; font-weight: bold; color: #000000; margin-bottom: 4px;">예측</div>
-                            <!-- TODO: 예측 풍향/풍속 관련 신규 UI 입력 -->
+                            <div style="font-size: 17px; font-weight: bold; color: #000000; margin-bottom: 4px;">예측</div>
+                            
+                            <!-- 예측 슬롯 1 -->
+                            <div style="margin-bottom: 12px;">
+                                <!-- 시간 입력부 -->
+                                <div style="display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; color: #0000ff; margin-bottom: 6px;">
+                                    <input type="text" maxlength="2" class="time-part-input" data-save="fcast1-time-h1" value="00">
+                                    <span style="margin: 0 2px;">:</span>
+                                    <input type="text" maxlength="2" class="time-part-input" data-save="fcast1-time-m1" value="00">
+                                    <span style="margin: 0 4px;">~</span>
+                                    <input type="text" maxlength="2" class="time-part-input" data-save="fcast1-time-h2" value="00">
+                                    <span style="margin: 0 2px;">:</span>
+                                    <input type="text" maxlength="2" class="time-part-input" data-save="fcast1-time-m2" value="00">
+                                </div>
+                                
+                                <!-- 풍향/풍속 정보부 -->
+                                <div style="display: flex; align-items: center; justify-content: space-between;">
+                                    <!-- 풍향 화살표 -->
+                                    <div style="width: 40px; height: 40px; display: flex; justify-content: center; align-items: center; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); box-shadow: inset 0 0 10px rgba(0,0,0,0.5);">
+                                        <svg id="fcast-wind-arrow-1" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); transform: rotate(270deg);">
+                                            <line x1="12" y1="22" x2="12" y2="2"></line>
+                                            <polyline points="19 9 12 2 5 9"></polyline>
+                                        </svg>
+                                    </div>
+                                    <!-- 정보 우측 -->
+                                    <div style="display: flex; flex-direction: column; align-items: flex-end;">
+                                        <!-- 풍향 선택 트리거 -->
+                                        <div class="wind-trigger-container" id="fcast-wind-trigger-1" data-target-input="fcast-wind-dir-1" data-target-arrow="fcast-wind-arrow-1" data-target-text="fcast-wind-text-1" style="cursor: pointer; display: flex; align-items: center; justify-content: flex-end; padding: 2px 4px; border-radius: 4px; transition: background 0.2s;">
+                                            <span id="fcast-wind-text-1" style="font-size: 14px; font-weight: bold; color: #1e293b;">북풍</span>
+                                        </div>
+                                        <input type="hidden" id="fcast-wind-dir-1" data-save="fcast1-wind-dir" value="북풍">
+                                        <!-- 풍속 입력 -->
+                                        <div style="display: flex; align-items: center; margin-top: 4px;">
+                                            <input type="text" class="val-text-input format-number" data-save="fcast1-wind-spd" value="0.0" style="width: 35px; text-align: right; color: #000000; font-size: 13px; font-weight: bold; border: none; background: transparent; outline: none; padding: 0;">
+                                            <span style="margin-left: 4px; color: #000000; font-size: 13px; font-weight: bold;">m/s</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- 예측 슬롯 2 -->
+                            <div>
+                                <!-- 시간 입력부 -->
+                                <div style="display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; color: #0000ff; margin-bottom: 6px;">
+                                    <input type="text" maxlength="2" class="time-part-input" data-save="fcast2-time-h1" value="00">
+                                    <span style="margin: 0 2px;">:</span>
+                                    <input type="text" maxlength="2" class="time-part-input" data-save="fcast2-time-m1" value="00">
+                                    <span style="margin: 0 4px;">~</span>
+                                    <input type="text" maxlength="2" class="time-part-input" data-save="fcast2-time-h2" value="00">
+                                    <span style="margin: 0 2px;">:</span>
+                                    <input type="text" maxlength="2" class="time-part-input" data-save="fcast2-time-m2" value="00">
+                                </div>
+                                
+                                <!-- 풍향/풍속 정보부 -->
+                                <div style="display: flex; align-items: center; justify-content: space-between;">
+                                    <!-- 풍향 화살표 -->
+                                    <div style="width: 40px; height: 40px; display: flex; justify-content: center; align-items: center; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); box-shadow: inset 0 0 10px rgba(0,0,0,0.5);">
+                                        <svg id="fcast-wind-arrow-2" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); transform: rotate(270deg);">
+                                            <line x1="12" y1="22" x2="12" y2="2"></line>
+                                            <polyline points="19 9 12 2 5 9"></polyline>
+                                        </svg>
+                                    </div>
+                                    <!-- 정보 우측 -->
+                                    <div style="display: flex; flex-direction: column; align-items: flex-end;">
+                                        <!-- 풍향 선택 트리거 -->
+                                        <div class="wind-trigger-container" id="fcast-wind-trigger-2" data-target-input="fcast-wind-dir-2" data-target-arrow="fcast-wind-arrow-2" data-target-text="fcast-wind-text-2" style="cursor: pointer; display: flex; align-items: center; justify-content: flex-end; padding: 2px 4px; border-radius: 4px; transition: background 0.2s;">
+                                            <span id="fcast-wind-text-2" style="font-size: 14px; font-weight: bold; color: #1e293b;">북풍</span>
+                                        </div>
+                                        <input type="hidden" id="fcast-wind-dir-2" data-save="fcast2-wind-dir" value="북풍">
+                                        <!-- 풍속 입력 -->
+                                        <div style="display: flex; align-items: center; margin-top: 4px;">
+                                            <input type="text" class="val-text-input format-number" data-save="fcast2-wind-spd" value="0.0" style="width: 35px; text-align: right; color: #000000; font-size: 13px; font-weight: bold; border: none; background: transparent; outline: none; padding: 0;">
+                                            <span style="margin-left: 4px; color: #000000; font-size: 13px; font-weight: bold;">m/s</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     

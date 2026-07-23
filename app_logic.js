@@ -559,27 +559,35 @@ window.addEventListener('DOMContentLoaded', () => {
 
 
 
-// --- 16방위 비주얼 팝오버(Radial Dial) 구현 로직 ---
+
+// --- 16방위 비주얼 팝오버(Radial Dial) 공용 구현 로직 ---
 function initRadialDial() {
-    const triggerBtn = document.getElementById('current-wind-trigger');
-    const triggerText = document.getElementById('current-wind-text');
-    const hiddenInput = document.getElementById('current-wind-dir');
+    const triggers = document.querySelectorAll('.wind-trigger-container');
     const popover = document.getElementById('radial-compass-popover');
     const inner = document.getElementById('radial-compass-inner');
-    const center = document.getElementById('radial-compass-center');
     
-    if (!triggerBtn || !popover || !inner || !window.windDirectionsList) return;
+    if (!popover || !inner || !window.windDirectionsList || triggers.length === 0) return;
     if (popover.dataset.initialized) return;
     popover.dataset.initialized = "true";
 
+    let activeTrigger = null;
+
+    // localStorage 복원 후 트리거 텍스트 동기화 (모든 트리거 대상)
     setTimeout(() => {
-        if (hiddenInput && triggerText) {
-            triggerText.innerText = hiddenInput.value;
-        }
+        triggers.forEach(trigger => {
+            const hiddenInput = document.getElementById(trigger.dataset.targetInput);
+            const triggerText = document.getElementById(trigger.dataset.targetText);
+            if (hiddenInput && triggerText) {
+                // 초기값 로드
+                triggerText.innerText = hiddenInput.value;
+            }
+        });
+        if (window.updateWindArrowSVG) window.updateWindArrowSVG();
     }, 200);
 
     const radiusPct = 38; 
     
+    // 팝오버 버튼 생성
     window.windDirectionsList.forEach(dir => {
         const btn = document.createElement('div');
         btn.className = 'compass-btn';
@@ -603,29 +611,43 @@ function initRadialDial() {
         
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (!activeTrigger) return;
+            
             document.querySelectorAll('.compass-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            triggerText.innerText = btn.dataset.fullName;
-            hiddenInput.value = btn.dataset.fullName;
+            
+            const hiddenInput = document.getElementById(activeTrigger.dataset.targetInput);
+            const triggerText = document.getElementById(activeTrigger.dataset.targetText);
+            
+            if (triggerText) triggerText.innerText = btn.dataset.fullName;
+            if (hiddenInput) {
+                hiddenInput.value = btn.dataset.fullName;
+                hiddenInput.dispatchEvent(new Event('input', { bubbles: true }));
+                hiddenInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            
             if (window.updateWindArrowSVG) window.updateWindArrowSVG();
-            hiddenInput.dispatchEvent(new Event('input', { bubbles: true }));
-            hiddenInput.dispatchEvent(new Event('change', { bubbles: true }));
             if (typeof saveAutoData === 'function') saveAutoData();
+            
             closePopover();
         });
         
         inner.appendChild(btn);
     });
-    
-    setTimeout(() => {
-        const initVal = (hiddenInput.value || '서풍').replace(/풍/g, '');
+
+    function openPopover(triggerBtn) {
+        activeTrigger = triggerBtn;
+        
+        // 현재 활성 값에 맞춰 버튼 하이라이트
+        const hiddenInput = document.getElementById(activeTrigger.dataset.targetInput);
+        const initVal = (hiddenInput ? hiddenInput.value : '서풍').replace(/풍/g, '');
         inner.querySelectorAll('.compass-btn').forEach(b => {
-            // 비교할 때는 공백 제거 후 비교
+            b.classList.remove('active');
             if (b.innerText.trim() === initVal) b.classList.add('active');
         });
-    }, 250);
 
-    function openPopover() {
+        // 팝오버 위치를 클릭한 트리거 근처로 할지, 부모 기준으로 할지 결정
+        // 기존엔 stat-card 부모 기준으로 하단에 표시했으므로 그대로 유지
         popover.style.display = 'block';
         popover.style.opacity = '0';
         popover.style.transform = 'scale(0.95)';
@@ -633,24 +655,29 @@ function initRadialDial() {
         popover.style.opacity = '1';
         popover.style.transform = 'scale(1)';
     }
+    
     function closePopover() {
         popover.style.opacity = '0';
         popover.style.transform = 'scale(0.95)';
-        setTimeout(() => { popover.style.display = 'none'; }, 200);
+        setTimeout(() => { popover.style.display = 'none'; activeTrigger = null; }, 200);
     }
     
-    triggerBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (popover.style.display === 'none' || popover.style.display === '') {
-            openPopover();
-        } else {
-            closePopover();
-        }
+    triggers.forEach(triggerBtn => {
+        triggerBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (popover.style.display === 'none' || popover.style.display === '' || activeTrigger !== triggerBtn) {
+                openPopover(triggerBtn);
+            } else {
+                closePopover();
+            }
+        });
     });
 
     document.addEventListener('click', (e) => {
-        if (popover.style.display === 'block' && !popover.contains(e.target) && !triggerBtn.contains(e.target)) {
-            closePopover();
+        if (popover.style.display === 'block' && !popover.contains(e.target)) {
+            let clickedOnTrigger = false;
+            triggers.forEach(t => { if (t.contains(e.target)) clickedOnTrigger = true; });
+            if (!clickedOnTrigger) closePopover();
         }
     });
 
@@ -661,8 +688,43 @@ function initRadialDial() {
     });
 }
 
+// ----------------------------------------------------
+// (4) 화살표 방향 및 텍스트 싱크 (SVG) - 공용화
+// ----------------------------------------------------
+window.updateWindArrowSVG = function() {
+    // 모든 트리거에 연결된 화살표 업데이트
+    const triggers = document.querySelectorAll('.wind-trigger-container');
+    triggers.forEach(trigger => {
+        const inputEl = document.getElementById(trigger.dataset.targetInput);
+        const arrowEl = document.getElementById(trigger.dataset.targetArrow);
+        if (!inputEl || !arrowEl) return;
+        
+        let text = inputEl.value.trim().toUpperCase();
+        let cleanText = text.replace(/풍/g, '').replace(/\s+/g, '');
+        
+        let targetDeg = null;
+        
+        if (window.windDirectionsList) {
+            let found = window.windDirectionsList.find(d => 
+                d.name === cleanText || d.abbr === cleanText
+            );
+            if (found) {
+                targetDeg = found.deg;
+            }
+        }
+        
+        if (targetDeg !== null) {
+            arrowEl.style.transform = `rotate(${targetDeg}deg)`;
+        }
+    });
+};
+
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initRadialDial);
+    document.addEventListener('DOMContentLoaded', () => {
+        initRadialDial();
+        updateWindArrowSVG();
+    });
 } else {
     initRadialDial();
+    updateWindArrowSVG();
 }
