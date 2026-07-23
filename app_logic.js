@@ -674,10 +674,19 @@ function initRadialDial() {
     });
 
     document.addEventListener('click', (e) => {
-        if (popover.style.display === 'block' && !popover.contains(e.target)) {
-            let clickedOnTrigger = false;
-            triggers.forEach(t => { if (t.contains(e.target)) clickedOnTrigger = true; });
-            if (!clickedOnTrigger) closePopover();
+        if (popover.style.display === 'block') {
+            const path = e.composedPath ? e.composedPath() : [];
+            const isClickInsidePopover = path.length > 0 ? path.includes(popover) : popover.contains(e.target);
+            
+            if (!isClickInsidePopover) {
+                let clickedOnTrigger = false;
+                triggers.forEach(t => { 
+                    if (path.length > 0 ? path.includes(t) : t.contains(e.target)) {
+                        clickedOnTrigger = true; 
+                    }
+                });
+                if (!clickedOnTrigger) closePopover();
+            }
         }
     });
 
@@ -722,9 +731,9 @@ window.updateWindArrowSVG = function() {
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
         initRadialDial();
-        updateWindArrowSVG();
+        if (typeof window.updateWindArrowSVG === 'function') window.updateWindArrowSVG();
     });
 } else {
     initRadialDial();
-    updateWindArrowSVG();
+    if (typeof window.updateWindArrowSVG === 'function') window.updateWindArrowSVG();
 }

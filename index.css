@@ -578,6 +578,7 @@
 
 /* 신규 동원 현황 카드 UI 스타일 */
 .stat-card {
+    position: relative;
     border-radius: 8px;
     overflow: hidden;
     margin-bottom: auto;

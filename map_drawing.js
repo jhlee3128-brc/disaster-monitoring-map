@@ -255,7 +255,54 @@
         }
 
         // 아이콘 선택 UI 렌더링 헬퍼 (신규 메뉴 및 편집 패널 공용)
-        function renderIconSelectorHtml(currentIcon, isEditMode) {
+        
+        window.changeEditCategory = function(cat) {
+            if (!sitEditingShape) return;
+            try {
+                window.currentEditIconCategory = cat;
+                startSitEdit(sitEditingShape);
+                if (sitEditingShape && typeof sitEditingShape.listens === 'function' && !sitEditingShape.listens('mousedown')) {
+                    bindSitEditEvent(sitEditingShape);
+                } else if (sitEditingShape && !sitEditingShape._events['mousedown']) {
+                    bindSitEditEvent(sitEditingShape);
+                }
+            } catch (err) {
+                console.error("Error in changeEditCategory:", err);
+            }
+        };
+        
+        window.changeEditIcon = function(cat, size, filename) {
+            if (!sitEditingShape || sitEditingShape.sitData.type !== 'icon') return;
+            
+            try {
+                window.currentEditIconCategory = cat;
+                
+                // update properties directly
+                sitEditingShape.sitData.props.size = size;
+                sitEditingShape.sitData.props.icon = filename;
+                
+                // Create new Leaflet icon and apply
+                const newIcon = createIconMarker(sitEditingShape.sitData.props);
+                sitEditingShape.setIcon(newIcon);
+                
+                // Re-render panel
+                startSitEdit(sitEditingShape);
+                
+                // Save data
+                if (typeof window.autoSaveSitData === 'function') window.autoSaveSitData();
+                
+                // Ensure mousedown is still bound
+                if (sitEditingShape && typeof sitEditingShape.listens === 'function' && !sitEditingShape.listens('mousedown')) {
+                    bindSitEditEvent(sitEditingShape);
+                } else if (sitEditingShape && !sitEditingShape._events['mousedown']) {
+                    bindSitEditEvent(sitEditingShape);
+                }
+            } catch (err) {
+                console.error("Error in changeEditIcon:", err);
+            }
+        };
+
+function renderIconSelectorHtml(currentIcon, isEditMode) {
             let html = '';
             let activeCat = '시설';
             if (isEditMode) {
@@ -273,7 +320,7 @@
             Object.keys(sitIconCategories).forEach(cat => {
                 const isCatActive = activeCat === cat;
                 // 탭만 바꿀 때는 크기를 건드리지 않고 UI만 다시 그림
-                const onClickFn = isEditMode ? `window.currentEditIconCategory='${cat}'; startSitEdit(sitEditingShape);` : `currentIconCategory='${cat}'; setSitMode('icon');`;
+                const onClickFn = isEditMode ? `window.changeEditCategory('${cat}');` : `currentIconCategory='${cat}'; sitProps.size=${sitIconDefaultSizes[cat]}; sitProps.text=''; sitProps.icon=''; setSitMode('icon');`;
                 html += `<button type="button" onclick="${onClickFn}" style="flex:1; padding:3px 0; border:1px solid #ccc; background:${isCatActive ? '#8e44ad' : '#f0f0f0'}; color:${isCatActive ? 'white' : 'black'}; cursor:pointer; border-radius:3px; font-size:12px;">${cat}</button>`;
             });
             html += `</div>`;
@@ -286,7 +333,7 @@
                     const isIconActive = currentIcon === filename;
                     const displayName = filename.replace('.png', '').replace(/^(시설|헬기|차량|인력)-/, '');
                     // 실제 아이콘을 클릭할 때 해당 카테고리의 기본 크기를 반영하고 UI를 다시 그림(슬라이더 값 갱신)
-                    const onClickFn = isEditMode ? `updateSitEdit('size', ${sitIconDefaultSizes[activeCat]}); updateSitEdit('icon', '${filename}'); startSitEdit(sitEditingShape);` : `sitProps.size=${sitIconDefaultSizes[activeCat]}; sitProps.icon='${filename}'; setSitMode('icon');`;
+                    const onClickFn = isEditMode ? `window.changeEditIcon('${activeCat}', ${sitIconDefaultSizes[activeCat]}, '${filename}');` : `sitProps.size=${sitIconDefaultSizes[activeCat]}; sitProps.icon='${filename}'; setSitMode('icon');`;
                     const btnClass = isEditMode ? 'icon-btn-edit' : 'icon-btn';
                     html += `<div title="${displayName}" onclick="${onClickFn}" class="${btnClass}" style="cursor:pointer; display:flex; flex-direction:column; align-items:center; width:50px; padding:3px; border-radius:5px; border:2px solid ${isIconActive ? '#8e44ad' : 'transparent'}; background:${isIconActive ? '#f4e8fb' : 'transparent'}">
                                 <img src="icons/${filename}" style="width:32px; height:32px; object-fit:contain; pointer-events:none;">
@@ -1095,6 +1142,7 @@
 
                 // 아이콘 처리
                 if (sitMode === 'icon') {
+                    if (!sitProps.icon) return; // 아이콘이 선택되지 않은 상태면 클릭 무시
                     let iconMarker = L.marker(e.latlng, {
                         icon: createIconMarker(sitProps),
                         draggable: true, // 아이콘 이동 가능
