@@ -24,8 +24,11 @@
         });
         
         // --- 상황도 전용 최상위 레이어 Pane 생성 (z-index 650으로 가장 위로) ---
-        map.createPane('situationPane');
-        map.getPane('situationPane').style.zIndex = 650;
+        map.createPane('sitPolygonPane'); map.getPane('sitPolygonPane').style.zIndex = 610;
+        map.createPane('sitLinePane');    map.getPane('sitLinePane').style.zIndex = 620;
+        map.createPane('sitTextPane');    map.getPane('sitTextPane').style.zIndex = 630;
+        map.createPane('sitIconPane');    map.getPane('sitIconPane').style.zIndex = 640;
+        map.createPane('situationPane');  map.getPane('situationPane').style.zIndex = 650;
         
         // --- 조절 핸들 전용 초-최상위 Pane 생성 (z-index 660) ---
         map.createPane('situationHandlePane');
@@ -225,12 +228,12 @@
         // 전술 선 스타일 계산 헬퍼
         function getLineStyleObj(lineType, color, weight, lineStyle) {
             if (lineType === '일반') {
-                let styleObj = { color: color || '#e74c3c', weight: weight || 3, pane: 'situationPane', dashArray: '' };
+                let styleObj = { color: color || '#e74c3c', weight: weight || 3, pane: 'sitLinePane', dashArray: '' };
                 if (lineStyle === 'dashed') styleObj.dashArray = '10, 10';
                 return styleObj;
             }
             const spec = sitTacticalLines[lineType || '화선'] || sitTacticalLines['화선'];
-            let styleObj = { color: spec.color, weight: weight || 3, pane: 'situationPane', dashArray: '' };
+            let styleObj = { color: spec.color, weight: weight || 3, pane: 'sitLinePane', dashArray: '' };
             if (spec.style === 'dashed') styleObj.dashArray = '10, 10';
             if (spec.style === 'dotted') styleObj.dashArray = '10, 10';
             return styleObj;
@@ -254,7 +257,7 @@
                 shape.sitDecorator = L.marker(latlngs[latlngs.length - 1], {
                     icon: L.divIcon({ className: 'custom-arrow', html: arrowHtml, iconSize: [24, 24], iconAnchor: [12, 12] }),
                     interactive: false,
-                    pane: 'situationPane'
+                    pane: 'sitLinePane'
                 }).addTo(map);
             }
         }
@@ -626,18 +629,41 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                         }
                     }
                 } else {
-                    // 아이콘(텍스트) 등 점 객체: 기존 마우스 우측 하단 기반 배치
-                    x = localX + 40;
-                    y = localY - 20;
-                    
-                    if (x + panelWidth > mapRightBoundary - 10) {
-                        x = localX - panelWidth - 40;
-                    }
-                    if (x < mapLeftBoundary + 10) {
-                        x = mapLeftBoundary + 10;
+                    let el = shape.getElement();
+                    let targetEl = (el && el.firstElementChild) ? el.firstElementChild : el;
+                    if (targetEl) {
+                        const rect = targetEl.getBoundingClientRect();
+                        const minX = (rect.left - containerRect.left) / scale;
+                        const maxX = (rect.right - containerRect.left) / scale;
+                        const minY = (rect.top - containerRect.top) / scale;
+                        const maxY = (rect.bottom - containerRect.top) / scale;
+                        x = maxX + 20;
+                        y = Math.max(minY, 110);
+                        if (x + panelWidth > mapRightBoundary - 10) {
+                            x = minX - panelWidth - 20;
+                        }
+                        if (x < mapLeftBoundary + 10) {
+                            x = Math.max(mapLeftBoundary + 10, minX + (maxX - minX)/2 - panelWidth/2);
+                            y = maxY + 20;
+                            if (y + panelHeight > 1080 - 60) {
+                                y = minY - panelHeight - 20;
+                                if (y < 110) {
+                                    x = mapRightBoundary - panelWidth - 20;
+                                    y = 120;
+                                }
+                            }
+                        }
+                    } else {
+                        x = localX + 40;
+                        y = localY - 20;
+                        if (x + panelWidth > mapRightBoundary - 10) {
+                            x = localX - panelWidth - 40;
+                        }
+                        if (x < mapLeftBoundary + 10) {
+                            x = mapLeftBoundary + 10;
+                        }
                     }
                 }
-                
                 // 공통 최종 방어선: 풋터 및 헤더 침범 방지
                 if (y + panelHeight > 1080 - 60) {
                     y = 1080 - panelHeight - 60;
@@ -1160,7 +1186,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                     e.originalEvent.preventDefault();
                 }
                 
-                let styleObj = { color: sitProps.color, weight: sitProps.weight, fillOpacity: sitProps.opacity, pane: 'situationPane' };
+                let styleObj = { color: sitProps.color, weight: sitProps.weight, fillOpacity: sitProps.opacity, pane: 'sitPolygonPane' };
                 styleObj.dashArray = sitProps.lineStyle === 'dashed' ? '10, 10' : '';
                 const pts = generateShapePoints(sitProps.shapeType, shapeStartLL, e.latlng, 0);
                 if (sitTempShape) map.removeLayer(sitTempShape);
@@ -1232,7 +1258,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 // 선, 면 처리
                 else {
                     sitPoints.push(e.latlng);
-                    let styleObj = { color: sitProps.color, weight: sitProps.weight, pane: 'situationPane' };
+                    let styleObj = { color: sitProps.color, weight: sitProps.weight, pane: 'sitLinePane' };
                     
                     if (sitMode === 'line') {
                         let styleObj = getLineStyleObj(sitProps.lineType, sitProps.color, sitProps.weight, sitProps.lineStyle);
@@ -1248,6 +1274,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                         if (sitProps.shapeType !== 'freeform') return; // Handled by mouse events
                         styleObj.fillOpacity = sitProps.opacity;
                         styleObj.dashArray = sitProps.lineStyle === 'dashed' ? '10, 10' : '';
+                        styleObj.pane = 'sitPolygonPane';
                         if (sitTempShape) map.removeLayer(sitTempShape);
                         if (sitPoints.length > 2) sitTempShape = L.polygon(sitPoints, styleObj).addTo(map);
                     }
@@ -1393,7 +1420,8 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                                     pane: id
                                 }).addTo(map);
                                 
-                                layers[id] = { layer: newLayer, type: 'tif', name: fileName };
+                                layers[id] = { layer: newLayer, type: 'tif', name: fileName, arrayBuffer: arrayBuffer.slice(0) };
+                                if(typeof saveExternalLayersToDB === 'function') saveExternalLayersToDB();
                                 
                                 item.innerHTML = `
                                     <div class="item-row">
@@ -1441,7 +1469,8 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                                 pane: id
                             }).addTo(map);
                             
-                            layers[id] = { layer: newLayer, color: color, name: fileName, type: 'shp' };
+                            layers[id] = { layer: newLayer, color: color, name: fileName, type: 'shp', arrayBuffer: arrayBuffer.slice(0) };
+                            if(typeof saveExternalLayersToDB === 'function') saveExternalLayersToDB();
 
                             let opacitySliderHtml = isPolygon ? `<span style="font-size: 11px; margin-left: 5px;">투명도</span><input type="range" class="opacity-slider" min="0" max="1" step="0.1" value="0" oninput="updateOpacity('${id}', this.value)" style="flex-grow: 1;">` : '';
 
@@ -1510,6 +1539,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
             map.removeLayer(layers[id].layer); 
             document.getElementById(id).remove(); 
             delete layers[id]; 
+            if (typeof saveExternalLayersToDB === 'function') saveExternalLayersToDB(); 
             const pane = map.getPane(id);
             if (pane) pane.remove();
         }
@@ -1523,6 +1553,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                     if (pane) pane.style.zIndex = zIndex;
                 } 
             });
+            if (typeof saveExternalLayersToDB === 'function') saveExternalLayersToDB();
         }
 
         new Sortable(document.getElementById('legendList'), { animation: 150, filter: 'input, button', preventOnFilter: false, onEnd: function() {
@@ -1550,11 +1581,11 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
         dataArray.forEach(data => {
             let shape;
             if (data.type === 'icon') {
-                shape = L.marker(data.latlngs, { icon: createIconMarker(data.props), draggable: true, pane: 'situationPane' }).addTo(map);
+                shape = L.marker(data.latlngs, { icon: createIconMarker(data.props), draggable: true, pane: 'sitIconPane' }).addTo(map);
             } else if (data.type === 'text') {
-                shape = L.marker(data.latlngs, { icon: createTextIcon(data.props), draggable: true, pane: 'situationPane' }).addTo(map);
+                shape = L.marker(data.latlngs, { icon: createTextIcon(data.props), draggable: true, pane: 'sitTextPane' }).addTo(map);
             } else if (data.type === 'polygon') {
-                let styleObj = { color: data.props.color, weight: data.props.weight, fillOpacity: data.props.opacity, pane: 'situationPane', dashArray: data.props.lineStyle === 'dashed' ? '10, 10' : '' };
+                let styleObj = { color: data.props.color, weight: data.props.weight, fillOpacity: data.props.opacity, pane: 'sitPolygonPane', dashArray: data.props.lineStyle === 'dashed' ? '10, 10' : '' };
                 shape = L.polygon(data.latlngs, styleObj).addTo(map);
             } else if (data.type === 'line' || data.type === 'solidLine' || data.type === 'dashedLine') {
                 // 구버전 파일 완벽 호환(마이그레이션)
@@ -1649,3 +1680,154 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
         localStorage.setItem('gps_sit_data', JSON.stringify(dataToSave));
         }, 500); // 0.5초 디바운스 적용
     };
+
+
+// --- External Layers LocalForage DB ---
+window.saveExternalLayersToDB = async function() {
+    if (typeof localforage === 'undefined') return;
+    const items = Array.from(document.getElementById('legendList').children);
+    const dataToSave = [];
+    
+    for (let i = 0; i < items.length; i++) {
+        const id = items[i].id;
+        if (layers[id]) {
+            const isVisible = map.hasLayer(layers[id].layer);
+            const opacityInput = document.getElementById(id).querySelector('.opacity-slider');
+            const opacityVal = opacityInput ? opacityInput.value : (layers[id].type === 'shp' ? 0.3 : 1.0);
+            
+            dataToSave.push({
+                id: id,
+                name: layers[id].name,
+                type: layers[id].type,
+                color: layers[id].color,
+                opacity: opacityVal,
+                visible: isVisible,
+                arrayBuffer: layers[id].arrayBuffer
+            });
+        }
+    }
+    
+    try {
+        await localforage.setItem('disaster_external_layers', dataToSave);
+    } catch(e) {
+        console.warn('Failed to save layers to IndexedDB:', e);
+    }
+};
+
+window.loadExternalLayersFromDB = async function() {
+    if (typeof localforage === 'undefined') return;
+    try {
+        const savedLayers = await localforage.getItem('disaster_external_layers');
+        if (!savedLayers || !Array.isArray(savedLayers)) return;
+        
+        // Disable auto save while loading
+        const originalSave = window.saveExternalLayersToDB;
+        window.saveExternalLayersToDB = function() {};
+        
+        for (const saved of savedLayers) {
+            await new Promise((resolve) => {
+                const isTif = saved.type === 'tif';
+                const id = saved.id;
+                
+                // Adjust layerCount to avoid id collision
+                const num = parseInt(id.replace('layer_', ''));
+                if (num >= layerCount) layerCount = num + 1;
+                
+                map.createPane(id);
+                
+                const item = document.createElement('div');
+                item.className = 'legend-item'; item.id = id;
+                item.innerHTML = `<div class="item-row"><span style="font-size:12px; color:#666;">⏳ ${saved.name} 로딩중...</span></div>`;
+                document.getElementById('legendList').appendChild(item);
+                document.getElementById('legendBox').style.display = 'block';
+                
+                const arrayBuffer = saved.arrayBuffer;
+                
+                if (isTif) {
+                    try {
+                        parseGeoraster(arrayBuffer).then(georaster => {
+                            const newLayer = new GeoRasterLayer({
+                                georaster: georaster,
+                                opacity: parseFloat(saved.opacity),
+                                resolution: 256,
+                                pane: id
+                            });
+                            
+                            if (saved.visible) {
+                                newLayer.addTo(map);
+                            }
+                            
+                            layers[id] = { layer: newLayer, type: 'tif', name: saved.name, arrayBuffer: arrayBuffer.slice(0) };
+                            
+                            item.innerHTML = `
+                                <div class="item-row">
+                                    <span style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:140px; flex-grow:1;">${saved.name}</span>
+                                    <div style="display: flex; gap: 4px; align-items: center;">
+                                        <button class="zoom-btn" onclick="zoomToLayer('${id}')" title="위치 찾기">🔍</button>
+                                        <button class="toggle-btn" onclick="toggleLayerVisibility('${id}', this)" style="background: ${saved.visible ? '#3498db' : '#7f8c8d'}">${saved.visible ? '숨기기' : '보이기'}</button>
+                                        <button class="del-btn" onclick="removeLayer('${id}')">삭제</button>
+                                    </div>
+                                </div>
+                                <div style="margin-top: 5px; display: flex; align-items: center; gap: 5px;">
+                                    <span style="font-size: 11px;">투명도</span>
+                                    <input type="range" class="opacity-slider" min="0" max="1" step="0.05" value="${saved.opacity}" oninput="updateOpacity('${id}', this.value)" style="flex-grow: 1;">
+                                </div>
+                            `;
+                            resolve();
+                        }).catch(e => resolve());
+                    } catch(e) { resolve(); }
+                } else {
+                    shp(arrayBuffer).then(geojson => {
+                        let isPolygon = false;
+                        if (geojson.type === 'FeatureCollection' && geojson.features.length > 0) {
+                            if (geojson.features[0].geometry.type.includes('Polygon')) isPolygon = true;
+                        } else if (geojson.type === 'Feature' && geojson.geometry) {
+                            if (geojson.geometry.type.includes('Polygon')) isPolygon = true;
+                        }
+                        
+                        const newLayer = L.geoJSON(geojson, { 
+                            style: { color: saved.color, weight: 2, fillOpacity: parseFloat(saved.opacity) },
+                            pane: id
+                        });
+                        if (saved.visible) newLayer.addTo(map);
+                        
+                        layers[id] = { layer: newLayer, color: saved.color, name: saved.name, type: 'shp', arrayBuffer: arrayBuffer.slice(0) };
+
+                        let opacitySliderHtml = isPolygon ? `<span style="font-size: 11px; margin-left: 5px;">투명도</span><input type="range" class="opacity-slider" min="0" max="1" step="0.1" value="${saved.opacity}" oninput="updateOpacity('${id}', this.value)" style="flex-grow: 1;">` : '';
+
+                        item.innerHTML = `
+                            <div class="item-row">
+                                <span style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:140px; flex-grow:1;">${saved.name.replace('.zip', '')}</span>
+                                <div style="display: flex; gap: 4px; align-items: center;">
+                                    <button class="zoom-btn" onclick="zoomToLayer('${id}')" title="위치 찾기">🔍</button>
+                                    <button class="toggle-btn" onclick="toggleLayerVisibility('${id}', this)" style="background: ${saved.visible ? '#3498db' : '#7f8c8d'}">${saved.visible ? '숨기기' : '보이기'}</button>
+                                    <button class="del-btn" onclick="removeLayer('${id}')">삭제</button>
+                                </div>
+                            </div>
+                            <div style="margin-top: 5px; display: flex; align-items: center; gap: 5px;">
+                                <span style="font-size: 11px;">색상</span>
+                                <input type="color" class="color-input" value="${saved.color}" oninput="updateColor('${id}', this.value)" style="width: 20px; height: 20px; padding: 0; border: 1px solid #ccc; border-radius: 4px; cursor: pointer;">
+                                ${opacitySliderHtml}
+                            </div>
+                        `;
+                        resolve();
+                    }).catch(e => resolve());
+                }
+            });
+        }
+        
+        // Restore save function
+        window.saveExternalLayersToDB = originalSave;
+        
+        // Trigger zIndex update to ensure correct order
+        updateAllLayersZIndex();
+        
+    } catch(e) {
+        console.error('Failed to load layers from DB', e);
+    }
+};
+
+window.addEventListener('DOMContentLoaded', () => {
+    // delay load slightly to ensure localforage is ready
+    setTimeout(window.loadExternalLayersFromDB, 300);
+});

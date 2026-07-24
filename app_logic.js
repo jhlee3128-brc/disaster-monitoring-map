@@ -76,22 +76,26 @@
             setTimeout(() => {
                 const container = document.getElementById('dashboard-container');
                 const originalTransform = container.style.transform;
+                const originalLeft = container.style.left;
+                const originalTop = container.style.top;
                 // 스케일 해제하여 원본 해상도(1920x1080) 복구 (캡처 시 정확한 16:9 비율 및 고해상도 보장)
                 container.style.transform = 'none';
+                container.style.left = '0';
+                container.style.top = '0';
                 
-                html2canvas(container, {
-                    scale: 2, // 고해상도 2배수 (3840 x 2160)
-                    useCORS: true,
-                    logging: false,
+                htmlToImage.toPng(container, {
+                    pixelRatio: 2, // 고해상도 2배수 (3840 x 2160)
                     backgroundColor: '#ffffff'
-                }).then(canvas => {
+                }).then(dataUrl => {
                     const link = document.createElement('a');
                     link.download = `산불상황도_${new Date().getTime()}.png`;
-                    link.href = canvas.toDataURL('image/png');
+                    link.href = dataUrl;
                     link.click();
 
                     // 원상 복구
                     container.style.transform = originalTransform;
+                    container.style.left = originalLeft;
+                    container.style.top = originalTop;
                     controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
                     if(sitBtn) sitBtn.style.display = 'flex';
                     if(captureBtn) captureBtn.style.display = 'block';
@@ -99,6 +103,8 @@
                 }).catch(err => {
                     alert('캡처 중 오류가 발생했습니다: ' + err);
                     container.style.transform = originalTransform;
+                    container.style.left = originalLeft;
+                    container.style.top = originalTop;
                     controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
                     if(sitBtn) sitBtn.style.display = 'flex';
                     if(captureBtn) captureBtn.style.display = 'block';
@@ -232,7 +238,10 @@
                     const year = parseInt(yStr, 10);
                     const month = parseInt(mStr, 10);
                     const day = parseInt(dStr, 10);
-                    if (!isNaN(year) && !isNaN(month) && !isNaN(day)) {
+                    
+                    if (isNaN(year) || isNaN(month) || isNaN(day) || year === 0 || month < 1 || month > 12 || day < 1 || day > 31) {
+                        weekSpan.innerText = '--';
+                    } else {
                         // year is 4 digits now, use it directly
                         const date = new Date(year, month - 1, day);
                         if (!isNaN(date.getTime())) {
@@ -275,7 +284,8 @@
             document.querySelectorAll('.wind-trigger-container').forEach(trigger => {
                 const inputEl = document.getElementById(trigger.dataset.targetInput);
                 const textEl = document.getElementById(trigger.dataset.targetText);
-                if (inputEl && textEl) textEl.innerText = inputEl.value.trim().toUpperCase();
+                if (inputEl) inputEl.value = '동풍';
+                if (textEl) textEl.innerText = '동풍';
             });
             if (typeof window.updateWindArrowSVG === 'function') window.updateWindArrowSVG();
             const alertSelect = document.getElementById('alertLevel');

@@ -209,7 +209,8 @@
         .sit-tool-btn {
             background: transparent;
             border: none;
-            padding: 7px 14px;
+            padding: 7px 8px;
+            white-space: nowrap;
             font-size: 12px;
             font-weight: 500;
             cursor: pointer;
@@ -709,8 +710,10 @@
 }
 .compass-btn {
     position: absolute;
-    width: 60px;
-    height: 30px;
+    width: auto;
+    height: auto;
+    padding: 4px 6px;
+    border-radius: 4px;
     background: transparent;
     border: none;
     display: flex;

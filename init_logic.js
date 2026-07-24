@@ -16,12 +16,21 @@ window.addEventListener('load', () => {
     }
 });
 
-window.startNewOperation = function() {
+window.startNewOperation = async function() {
+    let hasExternalLayers = false;
+    if (typeof localforage !== 'undefined') {
+        try {
+            const extLayers = await localforage.getItem('disaster_external_layers');
+            if (extLayers && extLayers.length > 0) hasExternalLayers = true;
+        } catch(e) {}
+    }
+
     const savedMap = localStorage.getItem('gps_sit_data');
     const savedDash = localStorage.getItem('dash_auto_save_data');
-    const hasData = (savedMap && savedMap !== '[]') || (savedDash && savedDash.length > 5 && savedDash !== '{}');
+    const hasData = (savedMap && savedMap !== '[]') || (savedDash && savedDash.length > 5 && savedDash !== '{}') || hasExternalLayers;
     
     if (!hasData) {
+        if (typeof localforage !== 'undefined') await localforage.removeItem('disaster_external_layers');
         if (typeof window.resetDashboardInputs === 'function') window.resetDashboardInputs();
         if (typeof window.clearSitDataSilently === 'function') window.clearSitDataSilently();
         const welcomeOverlay = document.getElementById('welcomeOverlay');
@@ -32,13 +41,14 @@ window.startNewOperation = function() {
     const confirmText = prompt("기존 작업이 완전히 삭제됩니다.\n진행하시려면 '초기화'를 입력해주세요.");
     if (confirmText === '초기화') {
         localStorage.removeItem('dash_auto_save_data');
+        if (typeof localforage !== 'undefined') await localforage.removeItem('disaster_external_layers');
         if (typeof window.resetDashboardInputs === 'function') window.resetDashboardInputs();
         if (typeof window.clearSitDataSilently === 'function') window.clearSitDataSilently();
         
         const welcomeOverlay = document.getElementById('welcomeOverlay');
         if (welcomeOverlay) welcomeOverlay.style.display = 'none';
     } else {
-        alert("초기화가 취소되었습니다.");
+        alert('작업 초기화가 취소되었습니다.');
     }
 };
 
