@@ -185,6 +185,9 @@
                         changeAlertLevel(data['alert-level-val']); // 색상 반영
                     }
                 }
+
+                // 기준일자 요일 자동 계산 초기화
+                if (typeof updateReportWeekday === 'function') updateReportWeekday();
             } catch(e) { console.error('Dashboard Load Error', e); }
         }
 
@@ -197,38 +200,87 @@
             }
         });
 
+        // 날짜/시간 입력창 편의 기능 (전체 선택 및 0 채우기)
+        document.querySelectorAll('.date-part-input').forEach(el => {
+            // 클릭(포커스) 시 전체 텍스트 선택
+            el.addEventListener('focus', function() {
+                this.select();
+            });
+            // 포커스를 잃을 때 1자리 숫자면 앞에 0을 채움
+            el.addEventListener('blur', function() {
+                let val = this.value.replace(/[^\d]/g, '');
+                if (val.length === 1 && this.getAttribute('maxlength') === '2') {
+                    this.value = '0' + val;
+                    if (typeof saveDashboardData === 'function') saveDashboardData();
+                } else if (val.length === 0) {
+                    const ml = this.getAttribute('maxlength');
+                    this.value = ml === '4' ? '0000' : (ml === '3' ? '0' : '00');
+                    if (typeof saveDashboardData === 'function') saveDashboardData();
+                }
+            });
+        });
+
+        // 기준일자 요일 자동 계산 로직
+        function updateReportWeekday() {
+            const prefixes = ['report', 'alert'];
+            prefixes.forEach(prefix => {
+                const yStr = document.querySelector(`[data-save="${prefix}-year"]`)?.value;
+                const mStr = document.querySelector(`[data-save="${prefix}-month"]`)?.value;
+                const dStr = document.querySelector(`[data-save="${prefix}-day"]`)?.value;
+                const weekSpan = document.getElementById(`${prefix}-weekday`);
+                if (weekSpan && yStr && mStr && dStr) {
+                    const year = parseInt(yStr, 10);
+                    const month = parseInt(mStr, 10);
+                    const day = parseInt(dStr, 10);
+                    if (!isNaN(year) && !isNaN(month) && !isNaN(day)) {
+                        // year is 4 digits now, use it directly
+                        const date = new Date(year, month - 1, day);
+                        if (!isNaN(date.getTime())) {
+                            const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+                            weekSpan.innerText = weekdays[date.getDay()];
+                        }
+                    }
+                }
+            });
+        }
+        
+        ['report-year', 'report-month', 'report-day', 'alert-year', 'alert-month', 'alert-day'].forEach(id => {
+            const el = document.querySelector(`[data-save="${id}"]`);
+            if (el) el.addEventListener('input', updateReportWeekday);
+        });
+
         // 시작 시 데이터 로드
         window.addEventListener('DOMContentLoaded', loadDashboardData);
 
-        // 기존 웰컴 모달 '새 작업 시작(초기화)' 덮어쓰기
-        const originalStartNew = window.startNewOperation;
-        window.startNewOperation = function() {
-            const savedMap = localStorage.getItem('gps_sit_data');
-            const savedDash = localStorage.getItem(dashDataKey);
-            const hasData = (savedMap && savedMap !== '[]') || (savedDash && savedDash.length > 5 && savedDash !== '{}');
-            
-            // 데이터가 없을 경우 타이핑 묻지 않고 즉각 통과
-            if (!hasData) {
-                if (typeof originalStartNew === 'function') originalStartNew();
-                else {
-                    document.getElementById('welcomeOverlay').style.display = 'none';
+        window.resetDashboardInputs = function() {
+            document.querySelectorAll('[data-save]').forEach(el => {
+                const defaultVal = el.getAttribute('value');
+                if (defaultVal !== null) {
+                    el.value = defaultVal;
+                } else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+                    el.value = '';
+                } else {
+                    el.innerHTML = '';
                 }
-                return;
-            }
-
-            const confirmText = prompt("기존 작업이 완전히 삭제됩니다.\n진행하시려면 '초기화'를 입력해주세요.");
-            if (confirmText === '초기화') {
-                localStorage.removeItem(dashDataKey); // 대시보드 데이터 삭제
-                if (typeof originalStartNew === 'function') originalStartNew(); // 기존 지도 데이터 삭제
-                else {
-                    localStorage.removeItem('loraMapState');
-                    localStorage.removeItem('gps_sit_data');
-                    location.reload();
+            });
+            if (typeof window.updateLeftPanelTotals === 'function') window.updateLeftPanelTotals();
+            if (typeof window.updateProgressRate === 'function') window.updateProgressRate();
+            if (typeof updateReportWeekday === 'function') updateReportWeekday();
+            document.querySelectorAll('.format-number').forEach(el => {
+                if (el.value) {
+                    const raw = el.value.replace(/,/g, '');
+                    el.value = formatNumberWithCommas(raw);
                 }
-            } else {
-                alert("초기화가 취소되었습니다.");
-            }
-        };
+            });
+            document.querySelectorAll('.wind-trigger-container').forEach(trigger => {
+                const inputEl = document.getElementById(trigger.dataset.targetInput);
+                const textEl = document.getElementById(trigger.dataset.targetText);
+                if (inputEl && textEl) textEl.innerText = inputEl.value.trim().toUpperCase();
+            });
+            if (typeof window.updateWindArrowSVG === 'function') window.updateWindArrowSVG();
+            const alertSelect = document.getElementById('alertLevel');
+            if (alertSelect && typeof changeAlertLevel === 'function') changeAlertLevel(alertSelect.value);
+        }
 
         // --- 신규 동원 현황 카드 로직 ---
         function formatNumberWithCommas(x) {

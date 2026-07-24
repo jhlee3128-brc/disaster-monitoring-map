@@ -11,7 +11,8 @@
             }
         } catch(e) {}
         
-        const map = L.map('map', { maxZoom: 22 }).setView(savedCenter, savedZoom);
+        window.map = L.map('map', { maxZoom: 22 }).setView(savedCenter, savedZoom);
+        const map = window.map;
         
         map.on('moveend', function() {
             const center = map.getCenter();
@@ -25,6 +26,10 @@
         // --- 상황도 전용 최상위 레이어 Pane 생성 (z-index 650으로 가장 위로) ---
         map.createPane('situationPane');
         map.getPane('situationPane').style.zIndex = 650;
+        
+        // --- 조절 핸들 전용 초-최상위 Pane 생성 (z-index 660) ---
+        map.createPane('situationHandlePane');
+        map.getPane('situationHandlePane').style.zIndex = 660;
         
         // 왼쪽 아래에 스케일바(축척) 추가
         L.control.scale({ position: 'bottomleft', metric: true, imperial: false }).addTo(map);
@@ -578,29 +583,75 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 const mapRightBoundary = 1920 - 380;
                 const mapLeftBoundary = 320;
                 
-                // 기본적으로 마우스 우측 아래에 배치 (아이콘을 가리지 않도록 약간 띄움)
-                x = localX + 40;
-                y = localY - 20;
-                
-                // 우측 패널(1540)을 침범하는가? (오른쪽 가장자리에 아이콘이 있을 경우)
-                if (x + panelWidth > mapRightBoundary - 10) {
-                    // 클릭한 위치의 왼쪽으로 패널 플립
-                    x = localX - panelWidth - 40;
+                if (data.type === 'line' || data.type === 'polygon') {
+                    // 선/다각형일 경우 객체의 Bounding Box 영역 계산
+                    const bounds = shape.getBounds();
+                    const nw = map.latLngToContainerPoint(bounds.getNorthWest());
+                    const se = map.latLngToContainerPoint(bounds.getSouthEast());
+                    
+                    // 지도 컨테이너 좌표를 대시보드 좌표(left +320, top +100)로 변환
+                    const minX = nw.x + 320;
+                    const maxX = se.x + 320;
+                    const minY = nw.y + 100;
+                    const maxY = se.y + 100;
+                    
+                    // 기본 전략: 객체의 오른쪽 바깥(maxX + 20)에 배치
+                    x = maxX + 20;
+                    // Y좌표는 객체의 상단(minY)에 맞추되 헤더(110) 침범 방지
+                    y = Math.max(minY, 110);
+                    
+                    // 1. 오른쪽에 패널을 띄울 공간이 부족한가?
+                    if (x + panelWidth > mapRightBoundary - 10) {
+                        // 왼쪽 바깥으로 플립 시도
+                        x = minX - panelWidth - 20;
+                    }
+                    
+                    // 2. 왼쪽에도 공간이 부족한가? (객체가 화면 가로를 꽉 채울 정도로 큰 경우)
+                    if (x < mapLeftBoundary + 10) {
+                        // 차선책 1: 객체의 하단 빈 공간 중앙 배치
+                        x = Math.max(mapLeftBoundary + 10, minX + (maxX - minX) / 2 - panelWidth / 2);
+                        y = maxY + 20;
+                        
+                        // 3. 하단에도 공간이 부족한가? (화면 세로도 꽉 채운 경우)
+                        if (y + panelHeight > 1080 - 60) {
+                            // 차선책 2: 객체의 상단 빈 공간
+                            y = minY - panelHeight - 20;
+                            
+                            // 4. 상단도 부족하면 (화면 전체를 덮는 초거대 객체)
+                            if (y < 110) {
+                                // 화면 우측 상단 구석 고정 배치로 최후 방어
+                                x = mapRightBoundary - panelWidth - 20;
+                                y = 120;
+                            }
+                        }
+                    }
+                } else {
+                    // 아이콘(텍스트) 등 점 객체: 기존 마우스 우측 하단 기반 배치
+                    x = localX + 40;
+                    y = localY - 20;
+                    
+                    if (x + panelWidth > mapRightBoundary - 10) {
+                        x = localX - panelWidth - 40;
+                    }
+                    if (x < mapLeftBoundary + 10) {
+                        x = mapLeftBoundary + 10;
+                    }
                 }
                 
-                // 혹시라도 좌측 패널(320)을 침범하는가?
-                if (x < mapLeftBoundary + 10) {
-                    x = mapLeftBoundary + 10;
-                }
-                
-                // 풋터(1080 - 50)를 침범하는가?
+                // 공통 최종 방어선: 풋터 및 헤더 침범 방지
                 if (y + panelHeight > 1080 - 60) {
                     y = 1080 - panelHeight - 60;
                 }
-                
-                // 헤더(100)를 침범하는가?
                 if (y < 110) {
                     y = 110;
+                }
+                
+                // 공통 최종 방어선: 좌/우 패널 침범 방지
+                if (x + panelWidth > mapRightBoundary) {
+                    x = mapRightBoundary - panelWidth - 10;
+                }
+                if (x < mapLeftBoundary) {
+                    x = mapLeftBoundary + 10;
                 }
 
                 p.style.left = x + 'px';
@@ -810,7 +861,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 const handle = L.marker(ll, {
                     icon: L.divIcon({ className: 'sit-vertex-marker', html: '<div style="width:10px;height:10px;background:white;border:2px solid #8e44ad;border-radius:2px;transform:translate(-50%, -50%);"></div>' }),
                     draggable: true,
-                    pane: 'situationPane'
+                    pane: 'situationHandlePane'
                 }).addTo(map);
 
                 handle.on('dragstart', function(e) {
@@ -934,7 +985,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
             latlngs.forEach((latlng, idx) => {
                 let vMarker = L.marker(latlng, {
                     icon: L.divIcon({className: 'sit-vertex-marker', iconSize: [12,12]}),
-                    draggable: true, pane: 'situationPane'
+                    draggable: true, pane: 'situationHandlePane'
                 }).addTo(sitEditVertices);
                 
                 // QA & Integration Comment:
@@ -970,7 +1021,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 let p1 = latlngs[i], p2 = latlngs[(i + 1) % len];
                 let midMarker = L.marker([(p1.lat + p2.lat)/2, (p1.lng + p2.lng)/2], {
                     icon: L.divIcon({className: 'sit-mid-marker', iconSize: [10,10]}),
-                    draggable: true, pane: 'situationPane'
+                    draggable: true, pane: 'situationHandlePane'
                 }).addTo(sitEditVertices);
 
                 // QA & Integration Comment:
@@ -1083,7 +1134,20 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
 
         map.on('mousedown', function(e) {
             if (sitMode === 'polygon' && sitProps.shapeType !== 'freeform' && !sitEditingShape) {
+                // 이전 그리기가 정상 종료되지 않고 남아있는 경우 강제 분리 (지도 밖에서 마우스를 뗐을 때 방어)
+                if (shapeDrawing && sitTempShape) {
+                    sitTempShape = null;
+                }
+                
                 map.dragging.disable();
+                
+                // 브라우저 기본 선택/드래그 동작 차단 (파란색 영역 지정 현상 방지)
+                L.DomUtil.disableTextSelection();
+                L.DomUtil.disableImageDrag();
+                if (e.originalEvent) {
+                    e.originalEvent.preventDefault();
+                }
+
                 shapeDrawing = true;
                 shapeStartLL = e.latlng;
             }
@@ -1091,6 +1155,11 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
 
         map.on('mousemove', function(e) {
             if (shapeDrawing && shapeStartLL) {
+                // 브라우저 기본 드래그 선택이 지속되는 것을 막기 위해 move 중에도 방어
+                if (e.originalEvent) {
+                    e.originalEvent.preventDefault();
+                }
+                
                 let styleObj = { color: sitProps.color, weight: sitProps.weight, fillOpacity: sitProps.opacity, pane: 'situationPane' };
                 styleObj.dashArray = sitProps.lineStyle === 'dashed' ? '10, 10' : '';
                 const pts = generateShapePoints(sitProps.shapeType, shapeStartLL, e.latlng, 0);
@@ -1104,15 +1173,21 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 shapeDrawing = false;
                 map.dragging.enable();
                 
+                // 텍스트/이미지 드래그 복구
+                L.DomUtil.enableTextSelection();
+                L.DomUtil.enableImageDrag();
+                
                 if (shapeStartLL.distanceTo(e.latlng) > 1 && sitTempShape) {
-                    sitTempShape.sitData = { 
+                    const finalShape = sitTempShape;
+                    sitTempShape = null; // 바로 null 처리하여 다음 동작과의 연결을 완벽히 끊음
+                    
+                    finalShape.sitData = { 
                         type: 'polygon', 
                         props: JSON.parse(JSON.stringify(sitProps))
                     };
-                    sitTempShape.sitData.props.shapeDef = { start: [shapeStartLL.lat, shapeStartLL.lng], end: [e.latlng.lat, e.latlng.lng], rotation: 0 };
-                    bindSitEditEvent(sitTempShape);
+                    finalShape.sitData.props.shapeDef = { start: [shapeStartLL.lat, shapeStartLL.lng], end: [e.latlng.lat, e.latlng.lng], rotation: 0 };
+                    bindSitEditEvent(finalShape);
                     if (typeof window.autoSaveSitData === 'function') window.autoSaveSitData();
-                    sitTempShape = null; 
                 } else {
                     if (sitTempShape) map.removeLayer(sitTempShape);
                     sitTempShape = null;
@@ -1453,3 +1528,124 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
         new Sortable(document.getElementById('legendList'), { animation: 150, filter: 'input, button', preventOnFilter: false, onEnd: function() {
             updateAllLayersZIndex();
         }});
+
+    window.clearSitData = function() {
+        if(!confirm("정말 모든 상황도를 지우시겠습니까?")) return;
+        window.clearSitDataSilently();
+        window.autoSaveSitData();
+    };
+    
+    window.clearSitDataSilently = function() {
+        map.eachLayer(layer => {
+            if (layer.sitData) {
+                if (layer.sitDecorator) map.removeLayer(layer.sitDecorator);
+                map.removeLayer(layer);
+            }
+        });
+        if(typeof finishSitEdit === 'function') finishSitEdit();
+    };
+
+    window.renderImportedSitData = function(dataArray) {
+        window.clearSitDataSilently();
+        dataArray.forEach(data => {
+            let shape;
+            if (data.type === 'icon') {
+                shape = L.marker(data.latlngs, { icon: createIconMarker(data.props), draggable: true, pane: 'situationPane' }).addTo(map);
+            } else if (data.type === 'text') {
+                shape = L.marker(data.latlngs, { icon: createTextIcon(data.props), draggable: true, pane: 'situationPane' }).addTo(map);
+            } else if (data.type === 'polygon') {
+                let styleObj = { color: data.props.color, weight: data.props.weight, fillOpacity: data.props.opacity, pane: 'situationPane', dashArray: data.props.lineStyle === 'dashed' ? '10, 10' : '' };
+                shape = L.polygon(data.latlngs, styleObj).addTo(map);
+            } else if (data.type === 'line' || data.type === 'solidLine' || data.type === 'dashedLine') {
+                // 구버전 파일 완벽 호환(마이그레이션)
+                if (data.type === 'solidLine') { data.type = 'line'; data.props.lineType = '화선'; }
+                if (data.type === 'dashedLine') { data.type = 'line'; data.props.lineType = '대피로'; }
+                if (!data.props.lineType && data.props.lineStyle) {
+                    // 구버전 스타일을 적절한 lineType으로 매핑
+                    data.props.lineType = data.props.lineStyle === 'dashed' ? '대피로' : '화선';
+                }
+
+                let styleObj = getLineStyleObj(data.props.lineType, data.props.color, data.props.weight, data.props.lineStyle);
+                shape = L.polyline(data.latlngs, styleObj).addTo(map);
+            }
+            if(shape) {
+                shape.sitData = { type: data.type, props: data.props };
+                bindSitEditEvent(shape);
+                if (data.type === 'line') renderLineDecorator(shape, data.props.lineType);
+                if(data.type === 'icon' || data.type === 'text') {
+                    shape.on('dragend', window.autoSaveSitData);
+                }
+            }
+        });
+    };
+
+    window.exportSituationFile = function() {
+        window.autoSaveSitData();
+        const savedData = localStorage.getItem('gps_sit_data');
+        if (!savedData || savedData === '[]') { alert("저장할 상황도가 없습니다."); return; }
+        const blob = new Blob([savedData], {type: "application/json"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const now = new Date();
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        const hh = String(now.getHours()).padStart(2, '0');
+        const min = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        const dateStr = `${yyyy}${mm}${dd}_${hh}${min}${ss}`;
+        a.download = `상황도 저장_${dateStr}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    window.importSituationFile = function(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const dataArray = JSON.parse(e.target.result);
+                window.renderImportedSitData(dataArray);
+                window.autoSaveSitData();
+                document.getElementById('welcomeOverlay').style.display = 'none';
+                alert("작업 파일 불러오기 성공!");
+            } catch (err) {
+                alert("잘못된 파일입니다.");
+            }
+        };
+        reader.readAsText(file);
+        event.target.value = ''; // Reset
+    };
+
+
+    // --- 💾 상황도 데이터 영구 보존 및 입출력 엔진 ---
+    let autoSaveSitTimer = null;
+    window.autoSaveSitData = function() {
+        if (autoSaveSitTimer) clearTimeout(autoSaveSitTimer);
+        autoSaveSitTimer = setTimeout(() => {
+            const dataToSave = [];
+            map.eachLayer(layer => {
+            if (layer.sitData) {
+                let latlngs;
+                if (layer.sitData.type === 'icon' || layer.sitData.type === 'text') {
+                    latlngs = layer.getLatLng();
+                } else if (layer.sitData.type === 'polygon') {
+                    latlngs = layer.getLatLngs()[0];
+                } else if (layer.sitData.type === 'line' || layer.sitData.type === 'solidLine' || layer.sitData.type === 'dashedLine') {
+                    latlngs = layer.getLatLngs();
+                }
+                
+                if(latlngs) {
+                    dataToSave.push({
+                        type: layer.sitData.type,
+                        props: layer.sitData.props,
+                        latlngs: latlngs
+                    });
+                }
+            }
+        });
+        localStorage.setItem('gps_sit_data', JSON.stringify(dataToSave));
+        }, 500); // 0.5초 디바운스 적용
+    };
