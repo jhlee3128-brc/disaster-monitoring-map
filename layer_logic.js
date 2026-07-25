@@ -236,7 +236,7 @@
             } else if (data.type === 'text') {
                 shape = L.marker(data.latlngs, { icon: createTextIcon(data.props), draggable: true, pane: 'sitTextPane' }).addTo(map);
             } else if (data.type === 'polygon') {
-                let styleObj = { color: data.props.color, weight: data.props.weight, fillOpacity: data.props.opacity, pane: 'sitPolygonPane', dashArray: data.props.lineStyle === 'dashed' ? '10, 10' : '' };
+                let styleObj = { color: data.props.color, weight: data.props.weight, fillOpacity: data.props.opacity, pane: 'sitPolygonPane', renderer: window.sitPolygonRenderer, dashArray: data.props.lineStyle === 'dashed' ? '10, 10' : '' };
                 shape = L.polygon(data.latlngs, styleObj).addTo(map);
             } else if (data.type === 'line' || data.type === 'solidLine' || data.type === 'dashedLine') {
                 // 구버전 파일 완벽 호환(마이그레이션)

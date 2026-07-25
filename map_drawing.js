@@ -29,6 +29,9 @@
         map.createPane('sitTextPane');    map.getPane('sitTextPane').style.zIndex = 630;
         map.createPane('sitIconPane');    map.getPane('sitIconPane').style.zIndex = 640;
         map.createPane('situationPane');  map.getPane('situationPane').style.zIndex = 650;
+        window.sitPolygonRenderer = L.svg({ pane: 'sitPolygonPane', renderer: window.sitPolygonRenderer });
+        window.sitLineRenderer = L.svg({ pane: 'sitLinePane', renderer: window.sitLineRenderer });
+        window.sitTempRenderer = L.svg({ pane: 'situationPane', renderer: window.sitTempRenderer });
         
         // --- 조절 핸들 전용 초-최상위 Pane 생성 (z-index 660) ---
         map.createPane('situationHandlePane');
@@ -229,12 +232,12 @@
         // 전술 선 스타일 계산 헬퍼
         function getLineStyleObj(lineType, color, weight, lineStyle) {
             if (lineType === '일반') {
-                let styleObj = { color: color || '#e74c3c', weight: weight || 3, pane: 'sitLinePane', dashArray: '' };
+                let styleObj = { color: color || '#e74c3c', weight: weight || 3, pane: 'sitLinePane', renderer: window.sitLineRenderer, dashArray: '' };
                 if (lineStyle === 'dashed') styleObj.dashArray = '10, 10';
                 return styleObj;
             }
             const spec = sitTacticalLines[lineType || '화선'] || sitTacticalLines['화선'];
-            let styleObj = { color: spec.color, weight: weight || 3, pane: 'sitLinePane', dashArray: '' };
+            let styleObj = { color: spec.color, weight: weight || 3, pane: 'sitLinePane', renderer: window.sitLineRenderer, dashArray: '' };
             if (spec.style === 'dashed') styleObj.dashArray = '10, 10';
             if (spec.style === 'dotted') styleObj.dashArray = '10, 10';
             return styleObj;
@@ -258,7 +261,7 @@
                 shape.sitDecorator = L.marker(latlngs[latlngs.length - 1], {
                     icon: L.divIcon({ className: 'custom-arrow', html: arrowHtml, iconSize: [24, 24], iconAnchor: [12, 12] }),
                     interactive: false,
-                    pane: 'sitLinePane'
+                    pane: 'sitLinePane', renderer: window.sitLineRenderer
                 }).addTo(map);
             }
         }
@@ -520,6 +523,12 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                              </div>`;
                 }
                 html += `<div class="sit-config-row"><span>두께</span> <input type="range" min="1" max="10" step="1" value="${data.props.weight}" oninput="updateSitEdit('weight', this.value)"></div>`;
+                                let lengthKm = 0;
+                const latlngs = shape.getLatLngs();
+                for (let i = 0; i < latlngs.length - 1; i++) {
+                    lengthKm += latlngs[i].distanceTo(latlngs[i+1]) / 1000;
+                }
+                html += `<div style="text-align: center; color: #000000; font-weight: bold; font-size: 13px; margin: 10px 0; background: rgba(0,0,0,0.1); padding: 5px; border-radius: 5px;">📏 길이: ${lengthKm.toFixed(3)} km</div>`;
                 renderSitVertices(shape); // 노드 추가/삭제 UI 활성화
             } else if (data.type === 'polygon') {
                 const isSolid = data.props.lineStyle !== 'dashed';
@@ -530,6 +539,17 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 html += `<div class="sit-config-row"><span>색상</span> <input type="color" class="color-input" value="${data.props.color}" oninput="updateSitEdit('color', this.value)"></div>`;
                 html += `<div class="sit-config-row"><span>두께</span> <input type="range" min="1" max="10" step="1" value="${data.props.weight}" oninput="updateSitEdit('weight', this.value)"></div>`;
                 html += `<div class="sit-config-row"><span>투명도</span> <input type="range" min="0" max="1" step="0.1" value="${data.props.opacity}" oninput="updateSitEdit('opacity', this.value)"></div>`;
+                
+                                let areaHa = 0;
+                let latlngs = shape.getLatLngs()[0];
+                if (latlngs && latlngs.length > 2) {
+                    try {
+                        let polyPts = [...latlngs.map(p => [p.lng, p.lat]), [latlngs[0].lng, latlngs[0].lat]];
+                        let poly = turf.polygon([polyPts]);
+                        areaHa = turf.area(poly) / 10000;
+                    } catch(e) {}
+                }
+                html += `<div style="text-align: center; color: #000000; font-weight: bold; font-size: 13px; margin: 10px 0; background: rgba(0,0,0,0.1); padding: 5px; border-radius: 5px;">📐 면적: ${areaHa.toFixed(2)} ha</div>`;
                 
                 if (data.props.shapeType && data.props.shapeType !== 'freeform') {
                     html += `<div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; background: #f9f9f9; padding: 5px; border-radius: 5px;">
@@ -1187,7 +1207,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                     e.originalEvent.preventDefault();
                 }
                 
-                let styleObj = { color: sitProps.color, weight: sitProps.weight, fillOpacity: sitProps.opacity, pane: 'sitPolygonPane' };
+                let styleObj = { color: sitProps.color, weight: sitProps.weight, fillOpacity: sitProps.opacity, pane: 'sitPolygonPane', renderer: window.sitPolygonRenderer };
                 styleObj.dashArray = sitProps.lineStyle === 'dashed' ? '10, 10' : '';
                 const pts = generateShapePoints(sitProps.shapeType, shapeStartLL, e.latlng, 0);
                 if (sitTempShape) map.removeLayer(sitTempShape);
@@ -1233,7 +1253,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                     let txtMarker = L.marker(e.latlng, {
                         icon: createTextIcon(sitProps),
                         draggable: true, // 텍스트 이동 가능
-                        pane: 'situationPane'
+                        pane: 'situationPane', renderer: window.sitTempRenderer
                     }).addTo(map);
                     txtMarker.sitData = { type: 'text', props: JSON.parse(JSON.stringify(sitProps)) };
                     bindSitEditEvent(txtMarker);
@@ -1248,7 +1268,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                     let iconMarker = L.marker(e.latlng, {
                         icon: createIconMarker(sitProps),
                         draggable: true, // 아이콘 이동 가능
-                        pane: 'situationPane'
+                        pane: 'situationPane', renderer: window.sitTempRenderer
                     }).addTo(map);
                     iconMarker.sitData = { type: 'icon', props: JSON.parse(JSON.stringify(sitProps)) };
                     bindSitEditEvent(iconMarker);
@@ -1259,7 +1279,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 // 선, 면 처리
                 else {
                     sitPoints.push(e.latlng);
-                    let styleObj = { color: sitProps.color, weight: sitProps.weight, pane: 'sitLinePane' };
+                    let styleObj = { color: sitProps.color, weight: sitProps.weight, pane: 'sitLinePane', renderer: window.sitLineRenderer };
                     
                     if (sitMode === 'line') {
                         let styleObj = getLineStyleObj(sitProps.lineType, sitProps.color, sitProps.weight, sitProps.lineStyle);
