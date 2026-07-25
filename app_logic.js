@@ -83,14 +83,16 @@
                 container.style.left = '0';
                 container.style.top = '0';
                 
-                htmlToImage.toPng(container, {
+                htmlToImage.toBlob(container, {
                     pixelRatio: 2, // 고해상도 2배수 (3840 x 2160)
                     backgroundColor: '#ffffff'
-                }).then(dataUrl => {
+                }).then(blob => {
                     const link = document.createElement('a');
                     link.download = `산불상황도_${new Date().getTime()}.png`;
-                    link.href = dataUrl;
+                    const url = URL.createObjectURL(blob);
+                    link.href = url;
                     link.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 5000);
 
                     // 원상 복구
                     container.style.transform = originalTransform;

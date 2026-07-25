@@ -148,7 +148,7 @@
             border: 1px solid #bdc3c7;
             padding: 3px 8px;
             border-radius: 4px;
-            font-size: 11px;
+            font-size: 12px;
             cursor: pointer;
             color: #2c3e50;
             font-weight: 600;
@@ -165,7 +165,7 @@
             padding: 3px 6px;
             cursor: pointer;
             border-radius: var(--radius-xs);
-            font-size: 10px;
+            font-size: 11px;
             font-weight: 600;
             transition: all 0.15s ease;
         }
@@ -177,7 +177,7 @@
             padding: 3px 8px;
             cursor: pointer;
             border-radius: var(--radius-xs);
-            font-size: 10px;
+            font-size: 11px;
             font-weight: 600;
             transition: all 0.15s ease;
         }
@@ -189,7 +189,7 @@
             padding: 3px 8px;
             cursor: pointer;
             border-radius: var(--radius-xs);
-            font-size: 10px;
+            font-size: 11px;
             font-weight: 600;
             transition: all 0.15s ease;
         }
