@@ -3,22 +3,22 @@
     "nodeId": "!0f96e4b5",
     "name": "madang",
     "current_coordinate": {
-      "lat": 36.98695,
-      "lng": 128.36793
+      "lat": 36.978658,
+      "lng": 128.359002
     },
     "battery_level": 101,
     "snr": null,
-    "last_received": "2026-07-19T07:45:14.277353+00:00"
+    "last_received": "2026-07-26T08:04:47.258525+00:00"
   },
   "!0871b13e": {
     "nodeId": "!0871b13e",
     "name": "borinya",
     "current_coordinate": {
-      "lat": 36.978658,
-      "lng": 128.359008
+      "lat": 36.978676,
+      "lng": 128.359012
     },
     "battery_level": null,
-    "snr": 5.75,
-    "last_received": "2026-07-19T07:45:14.311635+00:00"
+    "snr": 6.75,
+    "last_received": "2026-07-26T08:04:44.187770+00:00"
   }
 }

@@ -97,7 +97,7 @@
         let measurePoints = { dist: [], area: [] };
         let measureShapes = { dist: null, area: null };
 
-        let currentBasemap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 22 }).addTo(map);
+        let currentBasemap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 22, crossOrigin: 'anonymous' }).addTo(map);
 
         const basemaps = {
             'topo': { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', maxNativeZoom: 17 },
@@ -107,7 +107,7 @@
 
         function changeBasemap(type) {
             if (currentBasemap) map.removeLayer(currentBasemap);
-            currentBasemap = L.tileLayer(basemaps[type].url, { maxNativeZoom: basemaps[type].maxNativeZoom, maxZoom: 22 }).addTo(map);
+            currentBasemap = L.tileLayer(basemaps[type].url, { maxNativeZoom: basemaps[type].maxNativeZoom, maxZoom: 22, crossOrigin: 'anonymous' }).addTo(map);
             currentBasemap.bringToBack();
         }
 

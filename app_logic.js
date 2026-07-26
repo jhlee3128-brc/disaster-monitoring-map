@@ -55,7 +55,7 @@
         // 3. 캡처 (Export) 기능
         function captureDashboard() {
             // 작업용 UI 숨김
-            const controls = document.querySelectorAll('.leaflet-control-container, .legend-toggle, .legend-box, .welcome-btn, .panel-toggle, .segment-group');
+            const controls = document.querySelectorAll('.leaflet-control-container, .legend-toggle, .legend-box, .welcome-btn, .panel-toggle, .segment-group, .lora-panel');
             controls.forEach(el => { if(el) el.style.visibility = 'hidden'; });
             
             // 캡처 영역 특정 UI 숨김
@@ -84,8 +84,22 @@
                 container.style.top = '0';
                 
                 htmlToImage.toBlob(container, {
-                    pixelRatio: 2, // 고해상도 2배수 (3840 x 2160)
-                    backgroundColor: '#ffffff'
+                    pixelRatio: 1, // 화면 1:1 선명 해상도 (텍스트 레이아웃 변형 및 넘침 방지)
+                    backgroundColor: '#ffffff',
+                    filter: (node) => {
+                        if (node.classList) {
+                            if (node.classList.contains('sit-vertex-marker') || 
+                                node.classList.contains('sit-mid-marker') ||
+                                node.classList.contains('leaflet-control-container') ||
+                                node.classList.contains('lora-panel')) {
+                                return false;
+                            }
+                        }
+                        if (node.id === 'captureOverlay' || node.id === 'captureBtn') {
+                            return false;
+                        }
+                        return true;
+                    }
                 }).then(blob => {
                     const link = document.createElement('a');
                     link.download = `산불상황도_${new Date().getTime()}.png`;
@@ -103,7 +117,9 @@
                     if(captureBtn) captureBtn.style.display = 'block';
                     overlay.style.display = 'none';
                 }).catch(err => {
-                    alert('캡처 중 오류가 발생했습니다: ' + err);
+                    console.error('Capture error details:', err);
+                    const errorMsg = (err && err.message) ? err.message : ((err && err.target && err.target.src) ? '이미지 로드 실패: ' + err.target.src : '지도 타일 또는 외부 이미지 CORS 로딩 실패');
+                    alert('캡처 중 오류가 발생했습니다: ' + errorMsg);
                     container.style.transform = originalTransform;
                     container.style.left = originalLeft;
                     container.style.top = originalTop;

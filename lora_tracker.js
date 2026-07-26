@@ -1,8 +1,8 @@
 (function() {
     let leafletMap = null; // Renamed to avoid shadowing the global 'map' instance variable
 
-    const nodes = {}; // id -> { marker, lastSeen, battery, snr, lat, lng, isLocal }
-    const nodeCards = {}; // id -> { spanBat, spanSnr, spanTime, spanCoords, inputLat, inputLng, coordEditRow }
+    const nodes = {}; // id -> { marker, lastSeen, lat, lng, isLocal }
+    const nodeCards = {}; // id -> { spanTime, spanCoords, inputLat, inputLng, coordEditRow }
     const nodeSettings = JSON.parse(localStorage.getItem('loraNodeSettings') || '{}');
     
     const maxLogLines = 15;
@@ -19,6 +19,8 @@
     let nodesListDiv;
     let monitorLogDiv;
     let webSerialBtn;
+    let pythonBridgeBtn;
+    let pythonSocket = null;
     let isPanelOpen = false;
 
     // ==========================================
@@ -335,9 +337,17 @@
         webSerialBtn.className = 'setup-btn btn-primary';
         webSerialBtn.onclick = startWebSerial;
 
+        pythonBridgeBtn = document.createElement('button');
+        pythonBridgeBtn.innerText = '파이썬 브릿지 연결 (고급)';
+        pythonBridgeBtn.className = 'setup-btn btn-primary';
+        pythonBridgeBtn.style.marginTop = '10px';
+        pythonBridgeBtn.style.backgroundColor = '#9b59b6';
+        pythonBridgeBtn.onclick = startPythonBridge;
+
         card.appendChild(title);
         card.appendChild(desc);
         card.appendChild(webSerialBtn);
+        card.appendChild(pythonBridgeBtn);
 
         connWrapper.appendChild(card);
 
@@ -453,7 +463,101 @@
         return val;
     }
 
+
+    async function startPythonBridge() {
+        if (pythonSocket) {
+            try { pythonSocket.send(JSON.stringify({action: 'stop_monitor'})); } catch(e) {}
+            pythonSocket.close();
+            return;
+        }
+        // Web Serial 사용 중이면 먼저 해제
+        if (serialPort) {
+            if (serialReader) {
+                try { await serialReader.cancel(); } catch(e) {}
+            }
+            // 포트 해제는 finally 블록에서 처리됨
+        }
+        
+        try {
+            pythonSocket = new WebSocket('ws://localhost:8765');
+            
+            pythonSocket.onopen = function() {
+                addLog('[Python Bridge] Connected to background service');
+                // 서버에 기기 모니터링 시작 명령 전송
+                pythonSocket.send(JSON.stringify({action: 'start_monitor'}));
+                if (pythonBridgeBtn) {
+                    pythonBridgeBtn.innerText = '파이썬 브릿지 연결 해제';
+                    pythonBridgeBtn.className = 'setup-btn btn-danger';
+                }
+                if (nodesListDiv) {
+                    nodesListDiv.innerHTML = '<div style="color: #9b59b6; font-weight: bold; text-align: center; padding: 20px;">🐍 파이썬 브릿지로 수신 대기 중...</div>';
+                }
+            };
+            
+            pythonSocket.onmessage = function(event) {
+                try {
+                    const parsed = JSON.parse(event.data);
+                    // status 메시지 처리 (하드웨어 연결 상태)
+                    if (parsed.type === 'status') {
+                        addLog('[Python Bridge] Hardware: ' + (parsed.hardware_connected ? '연결됨' : '대기 중'));
+                        return;
+                    }
+                    // 배열인 경우: 서버가 전체 노드 목록을 한 번에 전송
+                    const nodeList = Array.isArray(parsed) ? parsed : [parsed];
+                    nodeList.forEach(function(data) {
+                        if (!data || !data.nodeId) return;
+                        // current_coordinate를 lat/lng로 펼침
+                        if (data.current_coordinate) {
+                            data.lat = data.current_coordinate.lat;
+                            data.lng = data.current_coordinate.lng;
+                        }
+                        data.id = data.nodeId;
+                        handleNodeData(data);
+                    });
+                } catch(e) {
+                    console.error('Bridge parse error:', e);
+                }
+            };
+            
+            pythonSocket.onclose = function() {
+                addLog('[Python Bridge] Disconnected');
+                pythonSocket = null;
+                if (pythonBridgeBtn) {
+                    pythonBridgeBtn.innerText = '파이썬 브릿지 연결 (고급)';
+                    pythonBridgeBtn.className = 'setup-btn btn-primary';
+                }
+                if (nodesListDiv) {
+                    nodesListDiv.innerHTML = '<div style="color: #95a5a6; font-weight: bold; text-align: center; padding: 20px;">🔌 연결된 장치 없음</div>';
+                }
+                // 맵 마커 및 노드 데이터 정리
+                for (const id in nodes) {
+                    if (nodes[id].marker) leafletMap.removeLayer(nodes[id].marker);
+                    if (nodes[id].polyline) leafletMap.removeLayer(nodes[id].polyline);
+                    delete nodes[id];
+                }
+                for (let key in nodeCards) {
+                    delete nodeCards[key];
+                }
+            };
+            
+            pythonSocket.onerror = function(err) {
+                addLog('[Python Bridge] Connection error. Is the bridge running?');
+                alert("파이썬 브릿지 프로세스가 실행되지 않았거나 연결에 실패했습니다.\nrun.bat 또는 python meshtastic_bridge.py 를 실행해주세요.");
+                if (pythonSocket) pythonSocket.close();
+            };
+            
+        } catch (e) {
+            addLog('[Python Bridge] Failed to initialize');
+        }
+    }
+
     async function startWebSerial() {
+        // 파이썬 브릿지 사용 중이면 먼저 해제
+        if (pythonSocket) {
+            try { pythonSocket.send(JSON.stringify({action: 'stop_monitor'})); } catch(e) {}
+            pythonSocket.close();
+            pythonSocket = null;
+        }
         if (!navigator.serial) {
             alert("이 브라우저(또는 HTTP 환경)에서는 Web Serial API를 지원하지 않습니다.\nHTTPS 환경이나 크롬/엣지 브라우저를 사용해 주세요.");
             return;
@@ -479,13 +583,13 @@
             if (serialValidationTimer) clearTimeout(serialValidationTimer);
             serialValidationTimer = setTimeout(async () => {
                 if (!validDataReceived && serialPort) {
-                    addLog('[Serial] Validation failed: No valid LoRa data received in 20 seconds.');
+                    addLog('[Serial] Validation failed: No valid LoRa data received in 5 minutes.');
                     isSerialValidationFailed = true;
                     if (serialReader) {
                         await serialReader.cancel();
                     }
                 }
-            }, 20000);
+            }, 300000);
 
             const textDecoder = new TextDecoderStream();
             const readableStreamClosed = serialPort.readable.pipeTo(textDecoder.writable);
@@ -506,12 +610,12 @@
                             
                             try {
                                 const data = JSON.parse(line);
-                                handleNodeData(data);
                                 if (!validDataReceived) {
                                     validDataReceived = true;
                                     clearTimeout(serialValidationTimer);
-                                    nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                    nodesListDiv.innerHTML = '';
                                 }
+                                handleNodeData(data);
                                 continue;
                             } catch (e) {
                                 // Ignore json parse fail for console logs
@@ -538,11 +642,53 @@
                                         lon: lonVal,
                                         isLocal: !isRemote
                                     };
-                                    handleNodeData(parsedNodeData);
                                     if (!validDataReceived) {
                                         validDataReceived = true;
                                         clearTimeout(serialValidationTimer);
-                                        nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                        nodesListDiv.innerHTML = '';
+                                    }
+                                    handleNodeData(parsedNodeData);
+                                }
+                                continue;
+                            }
+
+                            if (line.startsWith("$") && line.includes("GGA")) {
+                                const parts = line.split(',');
+                                if (parts.length >= 10) {
+                                    const rawLatStr = parts[2];
+                                    const ns = parts[3];
+                                    const rawLonStr = parts[4];
+                                    const ew = parts[5];
+                                    const fixQuality = parseInt(parts[6]);
+                                    const satsStr = parts[7];
+                                    const altStr = parts[9];
+
+                                    // fixQuality=0은 GPS Fix 없음 → 좌표 무효, 무시
+                                    if (isNaN(fixQuality) || fixQuality === 0) {
+                                        continue;
+                                    }
+
+                                    const latVal = parseNmeaCoordinate(rawLatStr, ns === 'S');
+                                    const lonVal = parseNmeaCoordinate(rawLonStr, ew === 'W');
+                                    const altitude = parseFloat(altStr);
+                                    const satellites = parseInt(satsStr);
+
+                                    if (latVal !== null && lonVal !== null) {
+                                        const parsedNodeData = {
+                                            id: "Local_GPS",
+                                            name: "로컬 GPS (NMEA)",
+                                            lat: latVal,
+                                            lon: lonVal,
+                                            altitude: isNaN(altitude) ? undefined : altitude,
+                                            satellites: isNaN(satellites) ? undefined : satellites,
+                                            isLocal: true
+                                        };
+                                        if (!validDataReceived) {
+                                            validDataReceived = true;
+                                            clearTimeout(serialValidationTimer);
+                                            nodesListDiv.innerHTML = '';
+                                        }
+                                        handleNodeData(parsedNodeData);
                                     }
                                 }
                                 continue;
@@ -571,12 +717,12 @@
                                             lon: lonVal,
                                             isLocal: false
                                         };
-                                        handleNodeData(parsedNodeData);
                                         if (!validDataReceived) {
                                             validDataReceived = true;
                                             clearTimeout(serialValidationTimer);
-                                            nodesListDiv.innerHTML = '<div style="color: #2ecc71; font-weight: bold; text-align: center; padding: 20px;">✅ LoRa 장치 연결됨</div>';
+                                            nodesListDiv.innerHTML = '';
                                         }
+                                        handleNodeData(parsedNodeData);
                                     }
                                 }
                                 continue;
@@ -695,7 +841,8 @@
                 lng = parseFloat(settings.manualLng);
             }
 
-            const hasValidCoords = !isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+            // (0,0) 좌표는 GPS Fix 실패 시 펌웨어가 뱉는 기본값 → 무효 처리
+            const hasValidCoords = !isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 && !(lat === 0 && lng === 0);
             const shouldDrawOnMap = hasValidCoords;
 
             if (!nodes[id]) {
@@ -782,9 +929,14 @@
                 }
             }
 
-            nodes[id].lastSeen = new Date();
-            nodes[id].battery = data.battery !== undefined ? data.battery : (data.battery_level !== undefined ? data.battery_level : (nodes[id].battery !== undefined ? nodes[id].battery : 'N/A'));
-            nodes[id].snr = data.snr !== undefined ? data.snr : (nodes[id].snr !== undefined ? nodes[id].snr : 'N/A');
+            // last_received: ISO 문자열이면 직접 파싱, Unix timestamp면 *1000 변환
+            if (data.last_received) {
+                const ts = typeof data.last_received === 'string' ? new Date(data.last_received) : new Date(data.last_received * 1000);
+                nodes[id].lastSeen = isNaN(ts.getTime()) ? new Date() : ts;
+            } else {
+                nodes[id].lastSeen = new Date();
+            }
+
             nodes[id].lat = hasValidCoords ? lat : null;
             nodes[id].lng = hasValidCoords ? lng : null;
             nodes[id].isLocal = isLocal;
@@ -1022,18 +1174,14 @@
         stats.style.fontSize = '12px';
         stats.style.color = '#555';
         
-        const spanBat = document.createElement('span');
-        const spanSnr = document.createElement('span');
+        
         const spanTime = document.createElement('span');
         const spanCoords = document.createElement('div');
         spanCoords.style.fontSize = '10.5px';
         spanCoords.style.color = '#7f8c8d';
         spanCoords.style.marginTop = '4px';
 
-        stats.appendChild(spanBat);
-        stats.appendChild(document.createTextNode(' | '));
-        stats.appendChild(spanSnr);
-        stats.appendChild(document.createElement('br'));
+        
         stats.appendChild(spanTime);
         stats.appendChild(spanCoords);
 
@@ -1124,19 +1272,23 @@
         nodesListDiv.appendChild(card);
         sortNodeCards();
 
-        nodeCards[id] = { cardDiv: card, spanBat, spanSnr, spanTime, spanCoords, inputLat, inputLng, coordEditRow };
+        nodeCards[id] = { cardDiv: card, spanTime, spanCoords, inputLat, inputLng, coordEditRow };
     }
 
     function updateNodeCard(id, hasValidCoords, shouldDrawOnMap) {
         if (!nodeCards[id]) return;
         const card = nodeCards[id];
         const node = nodes[id];
-        card.spanBat.innerText = `Bat: ${node.battery}${typeof node.battery === 'number' ? '%' : ''}`;
-        card.spanSnr.innerText = `SNR: ${node.snr}dB`;
+        
         
         let gpsStatusText = '';
         if (node.isLocal) {
-            gpsStatusText = '<span style="color:#9b59b6;font-weight:bold;">\uc218\ub3d9 \uc704\uce58</span>'; // 수동 위치
+            const hasManual = nodeSettings[id] && nodeSettings[id].manualLat != null && nodeSettings[id].manualLng != null;
+            if (hasManual) {
+                gpsStatusText = '<span style="color:#9b59b6;font-weight:bold;">\uc218\ub3d9 \uc704\uce58</span>'; // 수동 위치
+            } else {
+                gpsStatusText = shouldDrawOnMap ? '<span style="color:#2ecc71;font-weight:bold;">GPS \uc218\uc2e0</span>' : '<span style="color:#e67e22;font-weight:bold;">\uc218\ub3d9 \uc124\uc815 \ub300\uae30</span>'; // GPS 수신 / 수동 설정 대기
+            }
             if (card.coordEditRow) card.coordEditRow.style.display = 'flex';
         } else {
             gpsStatusText = shouldDrawOnMap ? '<span style="color:#2ecc71;font-weight:bold;">GPS \uc218\uc2e0</span>' : '<span style="color:#e74c3c;font-weight:bold;">GPS \ub300\uae30</span>';
@@ -1148,7 +1300,7 @@
 
         
         if (hasValidCoords) {
-            card.spanCoords.innerText = `\uc704\uce68: [${node.lat.toFixed(5)}, ${node.lng.toFixed(5)}]`; // '위치:'
+            card.spanCoords.innerText = `\uc704\uce58: [${node.lat.toFixed(5)}, ${node.lng.toFixed(5)}]`; // '위치:'
             if (card.inputLat && document.activeElement !== card.inputLat) {
                 card.inputLat.value = node.lat.toFixed(6);
             }
@@ -1156,7 +1308,7 @@
                 card.inputLng.value = node.lng.toFixed(6);
             }
         } else {
-            card.spanCoords.innerText = `\uc704\uce68: \ub370\uc774\ud130 \uc5c6\uc74c`; // '위치: 데이터 없음'
+            card.spanCoords.innerText = `\uc704\uce58: \ub370\uc774\ud130 \uc5c6\uc74c`; // '위치: 데이터 없음'
         }
     }
 
