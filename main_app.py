@@ -9,12 +9,13 @@ Starts HTTP static web server, WebSocket Meshtastic Bridge, and App-mode Browser
 import sys
 import os
 import time
+import socket
+import asyncio
 import threading
 import subprocess
 import webbrowser
 import http.server
 import socketserver
-from pathlib import Path
 
 # Fix sys._MEIPASS path for PyInstaller
 if getattr(sys, 'frozen', False):
@@ -29,16 +30,27 @@ class CustomHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
 
     def log_message(self, format, *args):
-        pass # Suppress HTTP log clutter in console
+        pass # Suppress HTTP log clutter
 
-def run_http_server(port=8000):
+def find_available_port(start_port=8000):
+    for port in range(start_port, start_port + 20):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(('127.0.0.1', port)) != 0:
+                return port
+    return start_port
+
+def run_http_server(port):
     handler = CustomHTTPRequestHandler
-    with socketserver.TCPServer(("", port), handler) as httpd:
-        print(f"[INFO] HTTP Web Server running at http://localhost:{port}")
-        httpd.serve_forever()
+    socketserver.TCPServer.allow_reuse_address = True
+    try:
+        with socketserver.TCPServer(("", port), handler) as httpd:
+            print(f"[INFO] HTTP Web Server running at http://localhost:{port}")
+            httpd.serve_forever()
+    except Exception as e:
+        print(f"[ERROR] HTTP Server error: {e}")
 
-def launch_browser_app(port=8000):
-    time.sleep(1.5)
+def launch_browser_app(port):
+    time.sleep(1.2)
     url = f"http://localhost:{port}/index.html"
     
     # Try launching Edge App Mode
@@ -69,19 +81,25 @@ if __name__ == '__main__':
     print("  산불통합상황도 & LoRa GPS 실시간 관제 시스템")
     print("============================================================")
 
-    # 1. Start HTTP Server Thread
-    http_thread = threading.Thread(target=run_http_server, args=(8000,), daemon=True)
+    # 1. Find available port for HTTP server
+    port = find_available_port(8000)
+
+    # 2. Start HTTP Server Thread
+    http_thread = threading.Thread(target=run_http_server, args=(port,), daemon=True)
     http_thread.start()
 
-    # 2. Launch Browser App Mode
-    browser_thread = threading.Thread(target=launch_browser_app, args=(8000,), daemon=True)
+    # 3. Launch Browser App Mode
+    browser_thread = threading.Thread(target=launch_browser_app, args=(port,), daemon=True)
     browser_thread.start()
 
-    # 3. Import and run Meshtastic Bridge
+    # 4. Import and run Meshtastic Bridge with asyncio.run()
     try:
         import meshtastic_bridge
         if hasattr(meshtastic_bridge, 'main'):
-            meshtastic_bridge.main()
+            asyncio.run(meshtastic_bridge.main())
+        else:
+            while True:
+                time.sleep(1)
     except Exception as e:
         print(f"[WARN] Meshtastic Bridge error: {e}")
         while True:
