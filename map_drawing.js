@@ -11,7 +11,7 @@
             }
         } catch(e) {}
         
-        window.map = L.map('map', { maxZoom: 22, preferCanvas: true }).setView(savedCenter, savedZoom);
+        window.map = L.map('map', { maxZoom: 22, preferCanvas: true, zoomSnap: 0, zoomDelta: 0.1, wheelPxPerZoomLevel: 120 }).setView(savedCenter, savedZoom);
         const map = window.map;
         
         map.on('moveend', function() {
@@ -97,17 +97,39 @@
         let measurePoints = { dist: [], area: [] };
         let measureShapes = { dist: null, area: null };
 
-        let currentBasemap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 22, crossOrigin: 'anonymous' }).addTo(map);
+        let currentBasemap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { 
+            maxNativeZoom: 18, 
+            maxZoom: 22, 
+            crossOrigin: 'anonymous',
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+        }).addTo(map);
 
         const basemaps = {
-            'topo': { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', maxNativeZoom: 17 },
-            'osm': { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', maxNativeZoom: 19 },
-            'satellite': { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxNativeZoom: 18 }
+            'topo': { 
+                url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', 
+                maxNativeZoom: 17,
+                attribution: 'Map data: &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors, <a href="http://viewfinderpanoramas.org" target="_blank">SRTM</a> | Map style: &copy; <a href="https://opentopomap.org" target="_blank">OpenTopoMap</a>'
+            },
+            'osm': { 
+                url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', 
+                maxNativeZoom: 19,
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
+            },
+            'satellite': { 
+                url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 
+                maxNativeZoom: 18,
+                attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+            }
         };
 
         function changeBasemap(type) {
             if (currentBasemap) map.removeLayer(currentBasemap);
-            currentBasemap = L.tileLayer(basemaps[type].url, { maxNativeZoom: basemaps[type].maxNativeZoom, maxZoom: 22, crossOrigin: 'anonymous' }).addTo(map);
+            currentBasemap = L.tileLayer(basemaps[type].url, { 
+                maxNativeZoom: basemaps[type].maxNativeZoom, 
+                maxZoom: 22, 
+                crossOrigin: 'anonymous',
+                attribution: basemaps[type].attribution
+            }).addTo(map);
             currentBasemap.bringToBack();
         }
 
@@ -528,7 +550,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 for (let i = 0; i < latlngs.length - 1; i++) {
                     lengthKm += latlngs[i].distanceTo(latlngs[i+1]) / 1000;
                 }
-                html += `<div style="text-align: center; color: #000000; font-weight: bold; font-size: 13px; margin: 10px 0; background: rgba(0,0,0,0.1); padding: 5px; border-radius: 5px;">📏 길이: ${lengthKm.toFixed(3)} km</div>`;
+                html += `<div id="sit-edit-measurement" style="text-align: center; color: #000000; font-weight: bold; font-size: 13px; margin: 10px 0; background: rgba(0,0,0,0.1); padding: 5px; border-radius: 5px;">📏 길이: ${lengthKm.toFixed(3)} km</div>`;
                 renderSitVertices(shape); // 노드 추가/삭제 UI 활성화
             } else if (data.type === 'polygon') {
                 const isSolid = data.props.lineStyle !== 'dashed';
@@ -549,7 +571,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                         areaHa = turf.area(poly) / 10000;
                     } catch(e) {}
                 }
-                html += `<div style="text-align: center; color: #000000; font-weight: bold; font-size: 13px; margin: 10px 0; background: rgba(0,0,0,0.1); padding: 5px; border-radius: 5px;">📐 면적: ${areaHa.toFixed(2)} ha</div>`;
+                html += `<div id="sit-edit-measurement" style="text-align: center; color: #000000; font-weight: bold; font-size: 13px; margin: 10px 0; background: rgba(0,0,0,0.1); padding: 5px; border-radius: 5px;">📐 면적: ${areaHa.toFixed(2)} ha</div>`;
                 
                 if (data.props.shapeType && data.props.shapeType !== 'freeform') {
                     html += `<div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; background: #f9f9f9; padding: 5px; border-radius: 5px;">
@@ -708,6 +730,32 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
         }
 
         // 수정 패널에서 값 변경 시 즉각 반영
+        // 실시간 면적/길이 갱신 헬퍼
+        function updateSitEditMeasurement(shape) {
+            const el = document.getElementById('sit-edit-measurement');
+            if (!el || !shape || !shape.sitData) return;
+            const type = shape.sitData.type;
+            if (type === 'line') {
+                const latlngs = shape.getLatLngs();
+                let lengthKm = 0;
+                for (let i = 0; i < latlngs.length - 1; i++) {
+                    lengthKm += latlngs[i].distanceTo(latlngs[i+1]) / 1000;
+                }
+                el.innerText = '📏 길이: ' + lengthKm.toFixed(3) + ' km';
+            } else if (type === 'polygon') {
+                let latlngs = shape.getLatLngs()[0];
+                let areaHa = 0;
+                if (latlngs && latlngs.length > 2) {
+                    try {
+                        let polyPts = [...latlngs.map(p => [p.lng, p.lat]), [latlngs[0].lng, latlngs[0].lat]];
+                        let poly = turf.polygon([polyPts]);
+                        areaHa = turf.area(poly) / 10000;
+                    } catch(e) {}
+                }
+                el.innerText = '📐 면적: ' + areaHa.toFixed(2) + ' ha';
+            }
+        }
+
         function updateSitEdit(key, value) {
             if (!sitEditingShape) return;
             const data = sitEditingShape.sitData;
@@ -957,6 +1005,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                     
                     shape.sitData.props.shapeDef = { start: [ull.lat, ull.lng], end: [oll.lat, oll.lng] };
                     updateSitEdit('shapeDef', shape.sitData.props.shapeDef);
+                    updateSitEditMeasurement(shape);
                 });
 
                 handle.on('dragend', function() {
@@ -1041,6 +1090,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 vMarker.on('drag', function(e) {
                     latlngs[idx] = e.target.getLatLng();
                     shape.setLatLngs(type === 'polygon' ? [latlngs] : latlngs);
+                    updateSitEditMeasurement(shape);
                 });
                 
                 // QA & Integration Comment:
@@ -1056,6 +1106,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                     if (latlngs.length <= (type==='polygon'?3:2)) return; // 최소점 유지
                     latlngs.splice(idx, 1);
                     shape.setLatLngs(type === 'polygon' ? [latlngs] : latlngs);
+                    updateSitEditMeasurement(shape);
                     renderSitVertices(shape); // 갱신
                     if (typeof window.autoSaveSitData === 'function') window.autoSaveSitData();
                 });
@@ -1086,6 +1137,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                         latlngs[i + 1] = currentLatLng;
                     }
                     shape.setLatLngs(type === 'polygon' ? [latlngs] : latlngs);
+                    updateSitEditMeasurement(shape);
                 });
 
                 // QA & Integration Comment:

@@ -3,6 +3,13 @@ __pycache__/
 *.pyc
 *.pyo
 
+# Build output & packaged executables (Exclusion for Git/GitHub limit)
+dist/
+build/
+*.exe
+*.spec
+node_modules/
+
 # Local runtime logs & scratch debug files
 scratch/
 *.log

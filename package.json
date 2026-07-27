@@ -1,0 +1,16 @@
+{
+  "name": "disaster-monitoring-map",
+  "version": "1.0.0",
+  "description": "KFS Disaster Monitoring and LoRa GPS Real-Time Tracking System",
+  "main": "main_electron.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-packager . 산불통합상황도_Electron --platform=win32 --arch=x64 --icon=app_icon.ico --overwrite --out=dist --ignore=\"(dist|build|scratch|\\.git)\""
+  },
+  "author": "KFS",
+  "license": "ISC",
+  "devDependencies": {
+    "electron": "^43.2.0",
+    "electron-packager": "^17.1.2"
+  }
+}

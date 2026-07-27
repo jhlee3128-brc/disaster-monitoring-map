@@ -95,14 +95,23 @@
                                 return false;
                             }
                         }
-                        if (node.id === 'captureOverlay' || node.id === 'captureBtn') {
+                        if (node.id === 'captureOverlay' || node.id === 'captureBtn' || node.id === 'licenseBtn' || node.id === 'licenseOverlay') {
                             return false;
                         }
                         return true;
                     }
                 }).then(blob => {
+                    const now = new Date();
+                    const yyyy = now.getFullYear();
+                    const mm = String(now.getMonth() + 1).padStart(2, '0');
+                    const dd = String(now.getDate()).padStart(2, '0');
+                    const hh = String(now.getHours()).padStart(2, '0');
+                    const min = String(now.getMinutes()).padStart(2, '0');
+                    const ss = String(now.getSeconds()).padStart(2, '0');
+                    const timestamp = `${yyyy}${mm}${dd}-${hh}${min}${ss}`;
+                    
                     const link = document.createElement('a');
-                    link.download = `산불상황도_${new Date().getTime()}.png`;
+                    link.download = `산불통합상황도_${timestamp}.png`;
                     const url = URL.createObjectURL(blob);
                     link.href = url;
                     link.click();
@@ -302,8 +311,8 @@
             document.querySelectorAll('.wind-trigger-container').forEach(trigger => {
                 const inputEl = document.getElementById(trigger.dataset.targetInput);
                 const textEl = document.getElementById(trigger.dataset.targetText);
-                if (inputEl) inputEl.value = '동풍';
-                if (textEl) textEl.innerText = '동풍';
+                if (inputEl) inputEl.value = '--풍';
+                if (textEl) textEl.innerText = '--풍';
             });
             if (typeof window.updateWindArrowSVG === 'function') window.updateWindArrowSVG();
             const alertSelect = document.getElementById('alertLevel');
@@ -399,8 +408,13 @@ window.updateWindArrowSVG = function() {
     let text = inputEl.value.trim().toUpperCase();
     let cleanText = text.replace(/풍/g, '').replace(/\s+/g, '');
     
-    // 서풍을 기본값으로 설정
-    let degree = 270; 
+    // '--풍' 등 미지정 값이면 화살표 숨김
+    if (cleanText === '--' || cleanText === '') {
+        arrowEl.style.display = 'none';
+        return;
+    }
+    
+    let degree = null; 
     let match = window.windDirectionsList.find(d => d.name === cleanText || d.abbr === cleanText);
     
     if (match) {
@@ -415,10 +429,14 @@ window.updateWindArrowSVG = function() {
         }
     }
     
-    // 기상학적 표출 방식(혹은 사용자 시각적 선호도)에 맞춰 화살표 방향 180도 반전
-    degree = (degree + 180) % 360;
-    
-    arrowEl.style.transform = `rotate(${degree}deg)`;
+    if (degree !== null) {
+        // 기상학적 표출 방식(혹은 사용자 시각적 선호도)에 맞춰 화살표 방향 180도 반전
+        degree = (degree + 180) % 360;
+        arrowEl.style.display = '';
+        arrowEl.style.transform = `rotate(${degree}deg)`;
+    } else {
+        arrowEl.style.display = 'none';
+    }
 };
 
 // 2. 동적 범례 생성 로직
@@ -695,6 +713,9 @@ function initRadialDial() {
             
             document.querySelectorAll('.compass-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
+            // 센터 십자 하이라이트 해제
+            const ctr = document.getElementById('radial-compass-center');
+            if (ctr) { ctr.style.background = 'rgba(255,255,255,0.05)'; ctr.style.borderColor = 'rgba(255,255,255,0.2)'; }
             
             const hiddenInput = document.getElementById(activeTrigger.dataset.targetInput);
             const triggerText = document.getElementById(activeTrigger.dataset.targetText);
@@ -715,16 +736,55 @@ function initRadialDial() {
         inner.appendChild(btn);
     });
 
+    // 가운데 십자 버튼 클릭 → '--풍' 선택
+    const centerBtn = document.getElementById('radial-compass-center');
+    if (centerBtn) {
+        centerBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!activeTrigger) return;
+            
+            document.querySelectorAll('.compass-btn').forEach(b => b.classList.remove('active'));
+            centerBtn.style.background = 'rgba(96, 165, 250, 0.3)';
+            centerBtn.style.borderColor = '#60a5fa';
+            
+            const hiddenInput = document.getElementById(activeTrigger.dataset.targetInput);
+            const triggerText = document.getElementById(activeTrigger.dataset.targetText);
+            
+            if (triggerText) triggerText.innerText = '--풍';
+            if (hiddenInput) {
+                hiddenInput.value = '--풍';
+                hiddenInput.dispatchEvent(new Event('input', { bubbles: true }));
+                hiddenInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            
+            if (window.updateWindArrowSVG) window.updateWindArrowSVG();
+            if (typeof saveAutoData === 'function') saveAutoData();
+            
+            closePopover();
+        });
+    }
+
     function openPopover(triggerBtn) {
         activeTrigger = triggerBtn;
         
         // 현재 활성 값에 맞춰 버튼 하이라이트
         const hiddenInput = document.getElementById(activeTrigger.dataset.targetInput);
-        const initVal = (hiddenInput ? hiddenInput.value : '서풍').replace(/풍/g, '');
+        const initVal = (hiddenInput ? hiddenInput.value : '--풍').replace(/풍/g, '');
+        const centerEl = document.getElementById('radial-compass-center');
+        // 센터 초기화
+        if (centerEl) {
+            centerEl.style.background = 'rgba(255,255,255,0.05)';
+            centerEl.style.borderColor = 'rgba(255,255,255,0.2)';
+        }
         inner.querySelectorAll('.compass-btn').forEach(b => {
             b.classList.remove('active');
             if (b.innerText.trim() === initVal) b.classList.add('active');
         });
+        // '--' 값이면 가운데 십자 하이라이트
+        if (initVal === '--' && centerEl) {
+            centerEl.style.background = 'rgba(96, 165, 250, 0.3)';
+            centerEl.style.borderColor = '#60a5fa';
+        }
 
         // 팝오버 위치를 클릭한 트리거 근처로 할지, 부모 기준으로 할지 결정
         // 기존엔 stat-card 부모 기준으로 하단에 표시했으므로 그대로 유지
@@ -803,7 +863,11 @@ window.updateWindArrowSVG = function() {
         }
         
         if (targetDeg !== null) {
+            arrowEl.style.display = '';
             arrowEl.style.transform = `rotate(${targetDeg}deg)`;
+        } else {
+            // '--풍' 등 매칭 안 되는 값이면 화살표 숨김
+            arrowEl.style.display = 'none';
         }
     });
 };
@@ -817,3 +881,26 @@ if (document.readyState === 'loading') {
     initRadialDial();
     if (typeof window.updateWindArrowSVG === 'function') window.updateWindArrowSVG();
 }
+
+// ----------------------------------------------------
+// (5) 오픈소스 라이선스 모달 조작 함수
+// ----------------------------------------------------
+window.openLicenseModal = function() {
+    const overlay = document.getElementById('licenseOverlay');
+    if (overlay) overlay.style.display = 'flex';
+};
+
+window.closeLicenseModal = function() {
+    const overlay = document.getElementById('licenseOverlay');
+    if (overlay) overlay.style.display = 'none';
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    const overlay = document.getElementById('licenseOverlay');
+    if (overlay) {
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) closeLicenseModal();
+        });
+    }
+});
+

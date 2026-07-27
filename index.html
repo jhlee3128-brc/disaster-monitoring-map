@@ -4,13 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LoRa 실시간 GPS 지도</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-    <script src="https://unpkg.com/shpjs@latest/dist/shp.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
-    <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js"></script>
+    <link rel="stylesheet" href="lib/leaflet.css" />
+    <link rel="stylesheet" href="lib/pretendard.min.css" />
+    <script src="lib/shp.js"></script>
+    <script src="lib/Sortable.min.js"></script>
+    <script src="lib/turf.min.js"></script>
+    <script src="lib/localforage.min.js"></script>
+    <script src="lib/html-to-image.min.js"></script>
     <link rel="stylesheet" href="index.css?v=2" />
 </head>
 <body>
@@ -240,7 +240,7 @@
                             
                             <!-- 풍향 화살표 (방향 연동형) -->
                             <div style="width: 80px; height: 80px; display: flex; justify-content: center; align-items: center; margin: auto 0; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); box-shadow: inset 0 0 10px rgba(0,0,0,0.5);">
-                                <svg id="current-wind-arrow" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); transform: rotate(90deg);">
+                                <svg id="current-wind-arrow" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); display: none;">
                                     <line x1="12" y1="22" x2="12" y2="2"></line>
                                             <polyline points="19 9 12 2 5 9"></polyline>
                                 </svg>
@@ -250,10 +250,10 @@
                                 <div style="display: flex; align-items: center; width: 100%; margin-bottom: 3px; font-size: 16px; font-weight: bold;">
                                     <span style="width: 65px; color: #000000;">풍향</span>
                                     <div id="current-wind-trigger" class="val-text-input wind-trigger-container" data-target-input="current-wind-dir" data-target-arrow="current-wind-arrow" data-target-text="current-wind-text" style="flex: 1; text-align: right; color: #ef4444; cursor: pointer; position: relative; user-select: none;">
-                                        <span id="current-wind-text">동풍</span>
+                                        <span id="current-wind-text">--풍</span>
                                         <span style="font-size: 10px; margin-left: 4px; color: rgba(255,255,255,0.4);">▼</span>
                                     </div>
-                                    <input type="hidden" id="current-wind-dir" data-save="wind-dir" value="동풍">
+                                    <input type="hidden" id="current-wind-dir" data-save="wind-dir" value="--풍">
                                 </div>
 
                                 <div style="display: flex; align-items: center; width: 100%; margin-bottom: 3px; font-size: 16px; font-weight: bold;">
@@ -291,7 +291,7 @@
                                 <div style="display: flex; align-items: center; justify-content: space-between;">
                                     <!-- 풍향 화살표 -->
                                     <div style="width: 40px; height: 40px; display: flex; justify-content: center; align-items: center; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); box-shadow: inset 0 0 10px rgba(0,0,0,0.5);">
-                                        <svg id="fcast-wind-arrow-1" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); transform: rotate(90deg);">
+                                        <svg id="fcast-wind-arrow-1" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); display: none;">
                                             <line x1="12" y1="22" x2="12" y2="2"></line>
                                             <polyline points="19 9 12 2 5 9"></polyline>
                                         </svg>
@@ -300,9 +300,9 @@
                                     <div style="display: flex; flex-direction: column; align-items: flex-end;">
                                         <!-- 풍향 선택 트리거 -->
                                         <div class="wind-trigger-container" id="fcast-wind-trigger-1" data-target-input="fcast-wind-dir-1" data-target-arrow="fcast-wind-arrow-1" data-target-text="fcast-wind-text-1" style="cursor: pointer; display: flex; align-items: center; justify-content: flex-end; padding: 2px 4px; border-radius: 4px; transition: background 0.2s;">
-                                            <span id="fcast-wind-text-1" style="font-size: 14px; font-weight: bold; color: #1e293b;">동풍</span>
+                                            <span id="fcast-wind-text-1" style="font-size: 14px; font-weight: bold; color: #1e293b;">--풍</span>
                                         </div>
-                                        <input type="hidden" id="fcast-wind-dir-1" data-save="fcast1-wind-dir" value="동풍">
+                                        <input type="hidden" id="fcast-wind-dir-1" data-save="fcast1-wind-dir" value="--풍">
                                         <!-- 풍속 입력 -->
                                         <div style="display: flex; align-items: center; margin-top: 4px;">
                                             <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input format-number" data-save="fcast1-wind-spd" value="0.0" style="width: 35px; text-align: right; color: #000000; font-size: 13px; font-weight: bold; border: none; background: transparent; outline: none; padding: 0;">
@@ -329,7 +329,7 @@
                                 <div style="display: flex; align-items: center; justify-content: space-between;">
                                     <!-- 풍향 화살표 -->
                                     <div style="width: 40px; height: 40px; display: flex; justify-content: center; align-items: center; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); box-shadow: inset 0 0 10px rgba(0,0,0,0.5);">
-                                        <svg id="fcast-wind-arrow-2" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); transform: rotate(90deg);">
+                                        <svg id="fcast-wind-arrow-2" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); display: none;">
                                             <line x1="12" y1="22" x2="12" y2="2"></line>
                                             <polyline points="19 9 12 2 5 9"></polyline>
                                         </svg>
@@ -338,9 +338,9 @@
                                     <div style="display: flex; flex-direction: column; align-items: flex-end;">
                                         <!-- 풍향 선택 트리거 -->
                                         <div class="wind-trigger-container" id="fcast-wind-trigger-2" data-target-input="fcast-wind-dir-2" data-target-arrow="fcast-wind-arrow-2" data-target-text="fcast-wind-text-2" style="cursor: pointer; display: flex; align-items: center; justify-content: flex-end; padding: 2px 4px; border-radius: 4px; transition: background 0.2s;">
-                                            <span id="fcast-wind-text-2" style="font-size: 14px; font-weight: bold; color: #1e293b;">동풍</span>
+                                            <span id="fcast-wind-text-2" style="font-size: 14px; font-weight: bold; color: #1e293b;">--풍</span>
                                         </div>
-                                        <input type="hidden" id="fcast-wind-dir-2" data-save="fcast2-wind-dir" value="동풍">
+                                        <input type="hidden" id="fcast-wind-dir-2" data-save="fcast2-wind-dir" value="--풍">
                                         <!-- 풍속 입력 -->
                                         <div style="display: flex; align-items: center; margin-top: 4px;">
                                             <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input format-number" data-save="fcast2-wind-spd" value="0.0" style="width: 35px; text-align: right; color: #000000; font-size: 13px; font-weight: bold; border: none; background: transparent; outline: none; padding: 0;">
@@ -356,7 +356,7 @@
                     <div id="radial-compass-popover" style="display: none; position: absolute; left: 0; right: 0; top: 100%; z-index: 9999; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(8px); border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 10px 30px rgba(0,0,0,0.8); margin-top: 10px;">
                         <div style="position: relative; width: 100%; padding-bottom: 100%;">
                             <div id="radial-compass-inner" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0;">
-                                <div id="radial-compass-center" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.2); display: flex; justify-content: center; align-items: center; color: rgba(255,255,255,0.8); font-weight: 900; font-size: 18px; pointer-events: none;">+</div>
+                                <div id="radial-compass-center" class="compass-center-btn" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.2); display: flex; justify-content: center; align-items: center; color: rgba(255,255,255,0.8); font-weight: 900; font-size: 18px; cursor: pointer; transition: background 0.2s, border-color 0.2s;">+</div>
                                 <!-- JS Inject -->
                             </div>
                         </div>
@@ -517,9 +517,56 @@
 
             <!-- 중앙 하단 풋터 -->
             <div id="footer-panel" class="panel-outer">
+                <button id="licenseBtn" onclick="openLicenseModal()" style="position: absolute; left: 20px; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,0.15); color: white; border: 1px solid rgba(255,255,255,0.3); padding: 6px 12px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px; transition: all 0.2s;">ℹ️ 라이선스 정보</button>
                 <input type="text" data-save="footer-text-v2" value="중부지방산림청 단양국유림관리소 (043-420-0320~0324)" maxlength="50" style="width: 60%; box-sizing: border-box; text-align: center; font-size: 16px; font-weight: bold; letter-spacing: 1px; outline: none; background: transparent; border: none; color: inherit; font-family: inherit; min-width: 0;">
                 <button id="captureBtn" onclick="captureDashboard()" style="position: absolute; right: 20px; top: 50%; transform: translateY(-50%); background: #34495e; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold;">📷 이미지 저장</button>
             </div>
+
+    <!-- License Information Modal -->
+    <div id="licenseOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 10000; justify-content: center; align-items: center; backdrop-filter: blur(4px);">
+        <div id="licenseModal" style="background: #1e293b; color: #f8fafc; width: 620px; max-width: 90%; max-height: 85vh; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15); box-shadow: 0 20px 40px rgba(0,0,0,0.8); display: flex; flex-direction: column; overflow: hidden;">
+            <div style="padding: 16px 20px; background: #0f172a; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0; font-size: 18px; color: #38bdf8; display: flex; align-items: center; gap: 8px;">📜 오픈소스 라이선스 및 저작권 정보</h3>
+                <button onclick="closeLicenseModal()" style="background: transparent; border: none; color: #94a3b8; font-size: 20px; cursor: pointer; line-height: 1;">✕</button>
+            </div>
+            <div style="padding: 20px; overflow-y: auto; font-size: 13px; line-height: 1.6; color: #cbd5e1;">
+                
+                <div style="margin-bottom: 18px; background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 8px; border-left: 4px solid #38bdf8;">
+                    <h4 style="margin: 0 0 6px 0; color: #f1f5f9; font-size: 14px;">🗺️ 지도 타일 및 공간 엔진 (Basemaps & Spatial Engine)</h4>
+                    <ul style="margin: 0; padding-left: 18px;">
+                        <li><b>Esri World Imagery:</b> Tiles © Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP</li>
+                        <li><b>OpenStreetMap & OpenTopoMap:</b> © OpenStreetMap contributors, SRTM (CC-BY-SA)</li>
+                        <li><b>Leaflet:</b> Interactive maps engine (BSD 2-Clause License)</li>
+                        <li><b>Turf.js:</b> Advanced geospatial analysis engine (MIT License)</li>
+                        <li><b>shpjs:</b> Shapefile to GeoJSON parser (MIT License)</li>
+                    </ul>
+                </div>
+
+                <div style="margin-bottom: 18px; background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 8px; border-left: 4px solid #10b981;">
+                    <h4 style="margin: 0 0 6px 0; color: #f1f5f9; font-size: 14px;">📡 LoRa GPS 통신 연동 (Communication Module)</h4>
+                    <p style="margin: 0 0 6px 0;">본 시스템의 LoRa GPS 수신 연동부는 Meshtastic® 오픈소스 기술(GPLv3)을 활용합니다.</p>
+                    <div style="background: rgba(0,0,0,0.3); padding: 10px; border-radius: 6px; font-family: monospace; font-size: 11.5px; color: #a7f3d0; line-height: 1.5;">
+                        Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub for details. No warranty is provided - use at your own risk.<br><br>
+                        This project is an independent integration and is not directly affiliated with or endorsed by Meshtastic LLC.
+                    </div>
+                </div>
+
+                <div style="background: rgba(255,255,255,0.04); padding: 12px 16px; border-radius: 8px; border-left: 4px solid #a855f7;">
+                    <h4 style="margin: 0 0 6px 0; color: #f1f5f9; font-size: 14px;">🎨 기타 유틸리티 & 폰트 (UI & Utilities)</h4>
+                    <ul style="margin: 0; padding-left: 18px;">
+                        <li><b>Pretendard Font:</b> Open Font License (OFL) by Orion Cactus</li>
+                        <li><b>localForage:</b> Offline storage database library (Apache 2.0 License)</li>
+                        <li><b>html-to-image:</b> DOM to Image converter (MIT License)</li>
+                        <li><b>Sortable.js:</b> Reorderable drag-and-drop lists (MIT License)</li>
+                    </ul>
+                </div>
+
+            </div>
+            <div style="padding: 12px 20px; background: #0f172a; border-top: 1px solid rgba(255,255,255,0.1); text-align: right;">
+                <button onclick="closeLicenseModal()" style="background: #38bdf8; color: #0f172a; border: none; padding: 7px 18px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 13px;">확인</button>
+            </div>
+        </div>
+    </div>
 
             <!-- 중앙 맵 영역 -->
             <div id="map-wrapper">
@@ -581,7 +628,7 @@
         <div class="legend-toggle" onclick="toggleLegend()">레이어 관리</div>
         <div id="legendBox" class="legend-box">
             <!-- 파일 업로드 영역 통합 -->
-            <div style="margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px dashed #ccc;">
+            <div style="margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px dashed #ccc;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                     <span style="font-size: 14px; font-weight: bold; color: #2c3e50;">📁 레이어 추가</span>
                     <input type="file" id="fileInput" accept=".zip,.tif,.tiff" multiple style="display: none;" />
@@ -589,6 +636,9 @@
                 </div>
                 <div style="font-size: 13px; color: #34495e; display: flex; align-items: center; gap: 4px;">
                     <span style="color: #27ae60; font-weight: bold;">✔</span> SHP는 ZIP파일 압축 후 추가
+                </div>
+                <div style="font-size: 13px; color: #34495e; display: flex; align-items: center; gap: 4px; margin-top: 3px;">
+                    <span style="color: #27ae60; font-weight: bold;">✔</span> 좌표계 WGS84/EPSG:4326 적용
                 </div>
             </div>
             <div id="legendList"></div>
@@ -614,10 +664,10 @@
         </div> <!-- end of dashboard-container -->
     </div> <!-- end of dashboard-wrapper -->
 
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://unpkg.com/proj4@2.9.0/dist/proj4.js"></script>
-    <script src="https://unpkg.com/georaster"></script>
-    <script src="https://unpkg.com/georaster-layer-for-leaflet@3.8.0/dist/georaster-layer-for-leaflet.min.js"></script>
+    <script src="lib/leaflet.js"></script>
+    <script src="lib/proj4.js"></script>
+    <script src="lib/georaster.browser.bundle.min.js"></script>
+    <script src="lib/georaster-layer-for-leaflet.min.js"></script>
     <script src="map_drawing.js?v=9"></script>
     <script src="layer_logic.js"></script>
     <script src="lora_tracker.js?v=4"></script>
