@@ -457,31 +457,17 @@ async def main():
     bridge = MeshtasticBridge(port=args.port)
     
     # 🌐 HTTP Web Server 백그라운드 구동 (자식 프로세스로 관리)
+    # Disabled: main_app.py now handles the HTTP server natively.
     http_process = None
-    try:
-        # pythonw를 통해 CMD 창이 뜨지 않고 완벽한 백그라운드로 실행됨
-        http_process = subprocess.Popen(
-            ["pythonw", "robust_server.py", "8000"],
-            cwd=os.path.dirname(os.path.abspath(__file__)),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
-        )
-        logger.info("Started HTTP Web Server (port 8000) as background child process.")
-    except Exception as e:
-        logger.error(f"Failed to start HTTP Web Server: {e}")
 
     # 자가 소멸용 상태 제어 변수들
     shutdown_event = asyncio.Event()
     shutdown_timer_task = None
 
     async def auto_shutdown_timer():
-        try:
-            logger.info("No clients connected. Initiating 30 seconds shutdown countdown...")
-            await asyncio.sleep(30)
-            logger.info("Shutdown countdown expired. Terminating services...")
-            shutdown_event.set()
-        except asyncio.CancelledError:
-            logger.info("Shutdown countdown cancelled. Client reconnected.")
+        # Auto shutdown is disabled because meshtastic_bridge is now a module
+        # running inside main_app.py, which manages its own lifecycle.
+        pass
 
     def reset_shutdown_timer():
         nonlocal shutdown_timer_task

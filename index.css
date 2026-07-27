@@ -503,7 +503,7 @@
         #left-panel {
             top: 0; left: 0; width: 320px; height: 1080px;
             box-shadow: 5px 0 15px rgba(0,0,0,0.4);
-            padding: 20px; box-sizing: border-box;
+            padding: 12px 14px; box-sizing: border-box;
             overflow: hidden;
             display: flex;
             flex-direction: column;
@@ -512,7 +512,7 @@
         #right-panel {
             top: 0; right: 0; width: 380px; height: 1080px;
             box-shadow: -5px 0 15px rgba(0,0,0,0.4);
-            padding: 20px; box-sizing: border-box;
+            padding: 12px 14px; box-sizing: border-box;
         }
 
         #header-panel {

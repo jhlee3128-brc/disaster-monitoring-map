@@ -82,62 +82,54 @@
                 container.style.transform = 'none';
                 container.style.left = '0';
                 container.style.top = '0';
-                
-                htmlToImage.toBlob(container, {
-                    pixelRatio: 1, // 화면 1:1 선명 해상도 (텍스트 레이아웃 변형 및 넘침 방지)
-                    backgroundColor: '#ffffff',
-                    filter: (node) => {
-                        if (node.classList) {
-                            if (node.classList.contains('sit-vertex-marker') || 
-                                node.classList.contains('sit-mid-marker') ||
-                                node.classList.contains('leaflet-control-container') ||
-                                node.classList.contains('lora-panel')) {
-                                return false;
-                            }
-                        }
-                        if (node.id === 'captureOverlay' || node.id === 'captureBtn' || node.id === 'licenseBtn' || node.id === 'licenseOverlay') {
-                            return false;
-                        }
-                        return true;
-                    }
-                }).then(blob => {
-                    const now = new Date();
-                    const yyyy = now.getFullYear();
-                    const mm = String(now.getMonth() + 1).padStart(2, '0');
-                    const dd = String(now.getDate()).padStart(2, '0');
-                    const hh = String(now.getHours()).padStart(2, '0');
-                    const min = String(now.getMinutes()).padStart(2, '0');
-                    const ss = String(now.getSeconds()).padStart(2, '0');
-                    const timestamp = `${yyyy}${mm}${dd}-${hh}${min}${ss}`;
-                    
-                    const link = document.createElement('a');
-                    link.download = `산불통합상황도_${timestamp}.png`;
-                    const url = URL.createObjectURL(blob);
-                    link.href = url;
-                    link.click();
-                    setTimeout(() => URL.revokeObjectURL(url), 5000);
+                // 로딩 오버레이도 보이면 안되므로 숨김 처리
+                overlay.style.display = 'none';
 
-                    // 원상 복구
-                    container.style.transform = originalTransform;
-                    container.style.left = originalLeft;
-                    container.style.top = originalTop;
-                    controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
-                    if(sitBtn) sitBtn.style.display = 'flex';
-                    if(captureBtn) captureBtn.style.display = 'block';
-                    overlay.style.display = 'none';
-                }).catch(err => {
-                    console.error('Capture error details:', err);
-                    const errorMsg = (err && err.message) ? err.message : ((err && err.target && err.target.src) ? '이미지 로드 실패: ' + err.target.src : '지도 타일 또는 외부 이미지 CORS 로딩 실패');
-                    alert('캡처 중 오류가 발생했습니다: ' + errorMsg);
-                    container.style.transform = originalTransform;
-                    container.style.left = originalLeft;
-                    container.style.top = originalTop;
-                    controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
-                    if(sitBtn) sitBtn.style.display = 'flex';
-                    if(captureBtn) captureBtn.style.display = 'block';
-                    overlay.style.display = 'none';
-                });
-            }, 1500);
+                // UI 숨김이 화면에 렌더링되도록 약간의 시간차를 둠
+                setTimeout(() => {
+                    fetch('/native-capture')
+                        .then(response => {
+                            if (!response.ok) throw new Error('Native capture failed');
+                            return response.blob();
+                        })
+                        .then(blob => {
+                            const now = new Date();
+                            const yyyy = now.getFullYear();
+                            const mm = String(now.getMonth() + 1).padStart(2, '0');
+                            const dd = String(now.getDate()).padStart(2, '0');
+                            const hh = String(now.getHours()).padStart(2, '0');
+                            const min = String(now.getMinutes()).padStart(2, '0');
+                            const ss = String(now.getSeconds()).padStart(2, '0');
+                            const timestamp = `${yyyy}${mm}${dd}-${hh}${min}${ss}`;
+                            
+                            const link = document.createElement('a');
+                            link.download = `산불통합상황도_${timestamp}.png`;
+                            const url = URL.createObjectURL(blob);
+                            link.href = url;
+                            link.click();
+                            setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+                            // 원상 복구
+                            container.style.transform = originalTransform;
+                            container.style.left = originalLeft;
+                            container.style.top = originalTop;
+                            controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
+                            if(sitBtn) sitBtn.style.display = 'flex';
+                            if(captureBtn) captureBtn.style.display = 'block';
+                        })
+                        .catch(err => {
+                            console.error('Final capture error:', err);
+                            alert('상황도 네이티브 캡처 중 오류가 발생했습니다. 오류 상세: ' + (err.message || String(err)));
+                            // 원상 복구
+                            container.style.transform = originalTransform;
+                            container.style.left = originalLeft;
+                            container.style.top = originalTop;
+                            controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
+                            if(sitBtn) sitBtn.style.display = 'flex';
+                            if(captureBtn) captureBtn.style.display = 'block';
+                        });
+                }, 300);
+            }, 10);
         }
 
         // 3.5. Leaflet 전역 마우스 좌표 역보정 패치 (CSS transform: scale 완벽 대응)

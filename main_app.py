@@ -17,6 +17,12 @@ import webbrowser
 import http.server
 import socketserver
 
+import io
+try:
+    from PIL import ImageGrab
+except ImportError:
+    pass
+
 # Fix sys._MEIPASS path for PyInstaller
 if getattr(sys, 'frozen', False):
     BASE_DIR = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
@@ -32,6 +38,26 @@ class CustomHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         pass # Suppress HTTP log clutter
 
+    def do_GET(self):
+        if self.path == '/native-capture':
+            try:
+                img = ImageGrab.grab()
+                img_byte_arr = io.BytesIO()
+                img.save(img_byte_arr, format='PNG')
+                img_byte_arr = img_byte_arr.getvalue()
+                
+                self.send_response(200)
+                self.send_header('Content-type', 'image/png')
+                self.end_headers()
+                self.wfile.write(img_byte_arr)
+            except Exception as e:
+                self.send_response(500)
+                self.end_headers()
+                self.wfile.write(str(e).encode())
+            return
+            
+        super().do_GET()
+
 def find_available_port(start_port=8000):
     for port in range(start_port, start_port + 20):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -41,10 +67,10 @@ def find_available_port(start_port=8000):
 
 def run_http_server(port):
     handler = CustomHTTPRequestHandler
-    socketserver.TCPServer.allow_reuse_address = True
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
     try:
-        with socketserver.TCPServer(("", port), handler) as httpd:
-            print(f"[INFO] HTTP Web Server running at http://localhost:{port}")
+        with socketserver.ThreadingTCPServer(("", port), handler) as httpd:
+            print(f"[INFO] HTTP Web Server running at http://localhost:{port} (Multithreaded)")
             httpd.serve_forever()
     except Exception as e:
         print(f"[ERROR] HTTP Server error: {e}")
@@ -53,24 +79,24 @@ def launch_browser_app(port):
     time.sleep(1.2)
     url = f"http://localhost:{port}/index.html"
     
-    # Try launching Edge App Mode
+    # Try launching Edge App Mode in Maximized Window state
     edge_paths = [
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"
     ]
     for path in edge_paths:
         if os.path.exists(path):
-            subprocess.Popen([path, f"--app={url}", "--name=산불통합상황도"])
+            subprocess.Popen([path, f"--app={url}", "--start-maximized"])
             return
 
-    # Try launching Chrome App Mode
+    # Try launching Chrome App Mode in Maximized Window state
     chrome_paths = [
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"
     ]
     for path in chrome_paths:
         if os.path.exists(path):
-            subprocess.Popen([path, f"--app={url}"])
+            subprocess.Popen([path, f"--app={url}", "--start-maximized"])
             return
 
     # Fallback to default browser
