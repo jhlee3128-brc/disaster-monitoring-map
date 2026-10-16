@@ -21,7 +21,7 @@
                 item.className = 'legend-item'; item.id = id;
                 item.innerHTML = `<div class="item-row"><span style="font-size:13px; color:#666;">⏳ ${fileName} 로딩중...</span></div>`;
                 document.getElementById('legendList').appendChild(item);
-                document.getElementById('legendBox').style.display = 'block';
+                if (typeof window.setLegendOpen === 'function') window.setLegendOpen(true);
                 window.updateAllLayersZIndex(); // 초기 순서 즉시 부여
                 
                 const reader = new FileReader();
@@ -127,7 +127,13 @@
             this.value = '';
         });
 
-        window.updateColor = function(id, color) { if (layers[id] && layers[id].type === 'shp') { layers[id].layer.setStyle({ color: color }); layers[id].color = color; } }
+        window.updateColor = function(id, color) {
+            if (layers[id] && layers[id].type === 'shp') {
+                layers[id].layer.setStyle({ color: color });
+                layers[id].color = color;
+                if (typeof window.saveExternalLayersToDB === 'function') window.saveExternalLayersToDB();
+            }
+        };
         window.opacityTimeouts = window.opacityTimeouts || {};
         window.updateOpacity = function(id, val) { 
             clearTimeout(window.opacityTimeouts[id]);
@@ -138,6 +144,7 @@
                     } else if (layers[id].type === 'shp' || layers[id].layer.setStyle) {
                         try { layers[id].layer.setStyle({ fillOpacity: parseFloat(val) }); } catch(e) {}
                     }
+                    if (typeof window.saveExternalLayersToDB === 'function') window.saveExternalLayersToDB();
                 } 
             }, 50); // 50ms 디바운싱: 연속된 입력 무시하고 마지막 값만 적용
         }
@@ -173,6 +180,7 @@
                     btn.innerText = "숨기기";
                     btn.style.background = "#f39c12"; // 활성 상태일 때 원래 주황색으로 복구
                 }
+                if (typeof window.saveExternalLayersToDB === 'function') window.saveExternalLayersToDB();
             }
         }
 
@@ -211,13 +219,58 @@
             window.updateAllLayersZIndex();
         }});
 
+    window.lastClearedSitData = null;
+
+    window.undoClearSitData = function() {
+        if (!window.lastClearedSitData || window.lastClearedSitData.length === 0) return;
+        window.renderImportedSitData(window.lastClearedSitData);
+        window.saveSitDataSync();
+        window.lastClearedSitData = null;
+        const undoBtn = document.getElementById('sitUndoClearBtn');
+        if (undoBtn) undoBtn.style.display = 'none';
+    };
+
     window.clearSitData = function() {
-        if(!confirm("정말 모든 상황도를 지우시겠습니까?")) return;
+        // 만약 현재 선/도형을 그리는 도중(미완성 상태)이라면, 전체 삭제 대신 현재 그리기 취소 여부나 명확한 안내 제공
+        if (typeof sitTempShape !== 'undefined' && sitTempShape) {
+            if (confirm("현재 작성 중인 미완성 선/도형만 취소하시겠습니까?\n\n[확인] 현재 그리던 선/도형만 취소\n[취소] 전체 초기화 메뉴로 이동")) {
+                if (sitTempShape.sitDecorator) map.removeLayer(sitTempShape.sitDecorator);
+                map.removeLayer(sitTempShape);
+                sitTempShape = null;
+                sitPoints = [];
+                const panelFinishBtn = document.getElementById('sitPanelFinishBtn');
+                if (panelFinishBtn) panelFinishBtn.style.display = 'none';
+                return;
+            }
+        }
+
+        if (!confirm("⚠️ [전체 초기화 경고]\n\n지도 위에 작성된 모든 상황도 객체(선, 도형, 아이콘, 텍스트)가 일괄 삭제됩니다.\n(개별 객체만 지우려면 지도에서 해당 객체를 클릭한 뒤 '객체 삭제' 또는 Delete 키를 누르세요.)\n\n정말 모든 상황도를 초기화하시겠습니까?")) return;
+        
+        // 실수 복구를 위해 직전 데이터 백업
+        window.saveSitDataSync();
+        try {
+            const saved = JSON.parse(localStorage.getItem('gps_sit_data') || '[]');
+            if (saved.length > 0) {
+                window.lastClearedSitData = saved;
+                const undoBtn = document.getElementById('sitUndoClearBtn');
+                if (undoBtn) undoBtn.style.display = 'block';
+            }
+        } catch(e) {}
+
         window.clearSitDataSilently();
         window.autoSaveSitData();
     };
     
     window.clearSitDataSilently = function() {
+        if (typeof sitTempShape !== 'undefined' && sitTempShape) {
+            if (sitTempShape.sitDecorator) map.removeLayer(sitTempShape.sitDecorator);
+            map.removeLayer(sitTempShape);
+            sitTempShape = null;
+        }
+        if (typeof sitPoints !== 'undefined') sitPoints = [];
+        const panelFinishBtn = document.getElementById('sitPanelFinishBtn');
+        if (panelFinishBtn) panelFinishBtn.style.display = 'none';
+
         map.eachLayer(layer => {
             if (layer.sitData) {
                 if (layer.sitDecorator) map.removeLayer(layer.sitDecorator);
@@ -262,10 +315,25 @@
     };
 
     window.exportSituationFile = function() {
-        window.autoSaveSitData();
-        const savedData = localStorage.getItem('gps_sit_data');
-        if (!savedData || savedData === '[]') { alert("저장할 상황도가 없습니다."); return; }
-        const blob = new Blob([savedData], {type: "application/json"});
+        window.saveSitDataSync();
+        if (typeof window.saveDashboardData === 'function') window.saveDashboardData();
+        const savedMapStr = localStorage.getItem('gps_sit_data') || '[]';
+        const savedDashStr = localStorage.getItem('dash_auto_save_data') || '{}';
+        const mapObjects = JSON.parse(savedMapStr);
+        const dashData = JSON.parse(savedDashStr);
+
+        if (mapObjects.length === 0 && Object.keys(dashData).length === 0) {
+            alert("저장할 상황도가 없습니다.");
+            return;
+        }
+
+        const exportPayload = {
+            version: 2,
+            mapObjects: mapObjects,
+            dashboardData: dashData
+        };
+
+        const blob = new Blob([JSON.stringify(exportPayload, null, 2)], {type: "application/json"});
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -288,9 +356,21 @@
         const reader = new FileReader();
         reader.onload = function(e) {
             try {
-                const dataArray = JSON.parse(e.target.result);
-                window.renderImportedSitData(dataArray);
-                window.autoSaveSitData();
+                const parsed = JSON.parse(e.target.result);
+                if (Array.isArray(parsed)) {
+                    // 구버전(배열) 호환
+                    window.renderImportedSitData(parsed);
+                    window.saveSitDataSync();
+                } else if (parsed && typeof parsed === 'object') {
+                    if (Array.isArray(parsed.mapObjects)) {
+                        window.renderImportedSitData(parsed.mapObjects);
+                        window.saveSitDataSync();
+                    }
+                    if (parsed.dashboardData && typeof parsed.dashboardData === 'object') {
+                        localStorage.setItem('dash_auto_save_data', JSON.stringify(parsed.dashboardData));
+                        if (typeof window.loadDashboardData === 'function') window.loadDashboardData();
+                    }
+                }
                 document.getElementById('welcomeOverlay').style.display = 'none';
                 alert("작업 파일 불러오기 성공!");
             } catch (err) {
@@ -304,11 +384,13 @@
 
     // --- 💾 상황도 데이터 영구 보존 및 입출력 엔진 ---
     let autoSaveSitTimer = null;
-    window.autoSaveSitData = function() {
-        if (autoSaveSitTimer) clearTimeout(autoSaveSitTimer);
-        autoSaveSitTimer = setTimeout(() => {
-            const dataToSave = [];
-            map.eachLayer(layer => {
+    window.saveSitDataSync = function() {
+        if (autoSaveSitTimer) {
+            clearTimeout(autoSaveSitTimer);
+            autoSaveSitTimer = null;
+        }
+        const dataToSave = [];
+        map.eachLayer(layer => {
             if (layer.sitData) {
                 let latlngs;
                 if (layer.sitData.type === 'icon' || layer.sitData.type === 'text') {
@@ -319,7 +401,7 @@
                     latlngs = layer.getLatLngs();
                 }
                 
-                if(latlngs) {
+                if (latlngs) {
                     dataToSave.push({
                         type: layer.sitData.type,
                         props: layer.sitData.props,
@@ -329,6 +411,12 @@
             }
         });
         localStorage.setItem('gps_sit_data', JSON.stringify(dataToSave));
+    };
+
+    window.autoSaveSitData = function() {
+        if (autoSaveSitTimer) clearTimeout(autoSaveSitTimer);
+        autoSaveSitTimer = setTimeout(() => {
+            window.saveSitDataSync();
         }, 500); // 0.5초 디바운스 적용
     };
 
@@ -393,7 +481,6 @@ window.loadExternalLayersFromDB = async function() {
                 item.className = 'legend-item'; item.id = id;
                 item.innerHTML = `<div class="item-row"><span style="font-size:13px; color:#666;">⏳ ${saved.name} 로딩중...</span></div>`;
                 document.getElementById('legendList').appendChild(item);
-                document.getElementById('legendBox').style.display = 'block';
                 
                 let arrayBuffer = saved.arrayBuffer;
                 if (!arrayBuffer) {

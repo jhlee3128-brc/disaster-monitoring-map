@@ -54,82 +54,89 @@
 
         // 3. 캡처 (Export) 기능
         function captureDashboard() {
+            // 활성 수정 핸들 정리
+            if (typeof finishSitEdit === 'function') finishSitEdit();
+
             // 작업용 UI 숨김
             const controls = document.querySelectorAll('.leaflet-control-container, .legend-toggle, .legend-box, .welcome-btn, .panel-toggle, .segment-group, .lora-panel');
             controls.forEach(el => { if(el) el.style.visibility = 'hidden'; });
             
-            // 캡처 영역 특정 UI 숨김
+            // 캡처 영역 특정 UI 숨김 및 이전 상태 기록
             const sitEdit = document.getElementById('sitEditPanel');
             const sitBtn = document.getElementById('sitBtn');
             const sitBox = document.getElementById('sitBox');
+            const sitFinishBtn = document.getElementById('sitFinishBtn');
             const captureBtn = document.getElementById('captureBtn');
+            const licenseBtn = document.getElementById('licenseBtn');
+            const wasSitBoxOpen = sitBox && sitBox.style.display === 'block';
+            const wasSitFinishVisible = sitFinishBtn && sitFinishBtn.style.display === 'block';
+
             if(sitEdit) sitEdit.style.display = 'none';
             if(sitBtn) sitBtn.style.display = 'none';
             if(sitBox) sitBox.style.display = 'none';
+            if(sitFinishBtn) sitFinishBtn.style.display = 'none';
             if(captureBtn) captureBtn.style.display = 'none';
+            if(licenseBtn) licenseBtn.style.display = 'none';
 
-            // 로딩 오버레이 표시
-            const overlay = document.getElementById('captureOverlay');
-            overlay.style.display = 'flex';
-
-            // 타일 로딩을 위해 1.5초 대기
+            // UI 숨김이 화면에 완전히 렌더링되도록 짧은 대기 후 네이티브 캡처 수행
             setTimeout(() => {
                 const container = document.getElementById('dashboard-container');
-                const originalTransform = container.style.transform;
-                const originalLeft = container.style.left;
-                const originalTop = container.style.top;
-                // 스케일 해제하여 원본 해상도(1920x1080) 복구 (캡처 시 정확한 16:9 비율 및 고해상도 보장)
-                container.style.transform = 'none';
-                container.style.left = '0';
-                container.style.top = '0';
-                // 로딩 오버레이도 보이면 안되므로 숨김 처리
-                overlay.style.display = 'none';
+                const rect = container.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
 
-                // UI 숨김이 화면에 렌더링되도록 약간의 시간차를 둠
-                setTimeout(() => {
-                    fetch('/native-capture')
-                        .then(response => {
-                            if (!response.ok) throw new Error('Native capture failed');
-                            return response.blob();
-                        })
-                        .then(blob => {
-                            const now = new Date();
-                            const yyyy = now.getFullYear();
-                            const mm = String(now.getMonth() + 1).padStart(2, '0');
-                            const dd = String(now.getDate()).padStart(2, '0');
-                            const hh = String(now.getHours()).padStart(2, '0');
-                            const min = String(now.getMinutes()).padStart(2, '0');
-                            const ss = String(now.getSeconds()).padStart(2, '0');
-                            const timestamp = `${yyyy}${mm}${dd}-${hh}${min}${ss}`;
-                            
-                            const link = document.createElement('a');
-                            link.download = `산불통합상황도_${timestamp}.png`;
-                            const url = URL.createObjectURL(blob);
-                            link.href = url;
-                            link.click();
-                            setTimeout(() => URL.revokeObjectURL(url), 5000);
+                // 브라우저 뷰포트의 모니터 절대 좌표 추정 (최대화 및 일반 창 모드 모두 대응)
+                const borderX = Math.max(0, (window.outerWidth - window.innerWidth * dpr) / 2);
+                const headerY = Math.max(0, (window.outerHeight - window.innerHeight * dpr) - borderX);
+                const viewportScreenX = (window.screenX || window.screenLeft || 0) * (window.screenX && window.screenX < 100 && dpr > 1 ? dpr : 1) + borderX;
+                const viewportScreenY = (window.screenY || window.screenTop || 0) * (window.screenY && window.screenY < 100 && dpr > 1 ? dpr : 1) + headerY;
 
-                            // 원상 복구
-                            container.style.transform = originalTransform;
-                            container.style.left = originalLeft;
-                            container.style.top = originalTop;
-                            controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
-                            if(sitBtn) sitBtn.style.display = 'flex';
-                            if(captureBtn) captureBtn.style.display = 'block';
-                        })
-                        .catch(err => {
-                            console.error('Final capture error:', err);
-                            alert('상황도 네이티브 캡처 중 오류가 발생했습니다. 오류 상세: ' + (err.message || String(err)));
-                            // 원상 복구
-                            container.style.transform = originalTransform;
-                            container.style.left = originalLeft;
-                            container.style.top = originalTop;
-                            controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
-                            if(sitBtn) sitBtn.style.display = 'flex';
-                            if(captureBtn) captureBtn.style.display = 'block';
-                        });
-                }, 300);
-            }, 10);
+                const cropX = Math.round(viewportScreenX + rect.left * dpr);
+                const cropY = Math.round(viewportScreenY + rect.top * dpr);
+                const cropW = Math.round(rect.width * dpr);
+                const cropH = Math.round(rect.height * dpr);
+
+                const restoreUI = () => {
+                    controls.forEach(el => { if(el) el.style.visibility = 'visible'; });
+                    if(sitBtn) {
+                        sitBtn.style.display = 'flex';
+                        sitBtn.style.background = wasSitBoxOpen ? '#f59e0b' : '#475e78';
+                    }
+                    if(sitBox && wasSitBoxOpen) sitBox.style.display = 'block';
+                    if(sitFinishBtn && wasSitFinishVisible) sitFinishBtn.style.display = 'block';
+                    if(captureBtn) captureBtn.style.display = 'block';
+                    if(licenseBtn) licenseBtn.style.display = 'block';
+                };
+
+                fetch(`/native-capture?x=${cropX}&y=${cropY}&w=${cropW}&h=${cropH}`)
+                    .then(response => {
+                        if (!response.ok) throw new Error('Native capture failed');
+                        return response.blob();
+                    })
+                    .then(blob => {
+                        const now = new Date();
+                        const yyyy = now.getFullYear();
+                        const mm = String(now.getMonth() + 1).padStart(2, '0');
+                        const dd = String(now.getDate()).padStart(2, '0');
+                        const hh = String(now.getHours()).padStart(2, '0');
+                        const min = String(now.getMinutes()).padStart(2, '0');
+                        const ss = String(now.getSeconds()).padStart(2, '0');
+                        const timestamp = `${yyyy}${mm}${dd}-${hh}${min}${ss}`;
+                        
+                        const link = document.createElement('a');
+                        link.download = `산불통합상황도_${timestamp}.png`;
+                        const url = URL.createObjectURL(blob);
+                        link.href = url;
+                        link.click();
+                        setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+                        restoreUI();
+                    })
+                    .catch(err => {
+                        console.error('Final capture error:', err);
+                        alert('상황도 네이티브 캡처 중 오류가 발생했습니다. 오류 상세: ' + (err.message || String(err)));
+                        restoreUI();
+                    });
+            }, 150);
         }
 
         // 3.5. Leaflet 전역 마우스 좌표 역보정 패치 (CSS transform: scale 완벽 대응)
@@ -148,7 +155,7 @@
         // 4. 자동 저장 (LocalStorage)
         const dashDataKey = 'dash_auto_save_data';
         
-        function saveDashboardData() {
+        window.saveDashboardData = function() {
             const data = {};
             document.querySelectorAll('[data-save]').forEach(el => {
                 const key = el.getAttribute('data-save');
@@ -160,9 +167,10 @@
             if(alertSelect) data['alert-level-val'] = alertSelect.value;
             
             localStorage.setItem(dashDataKey, JSON.stringify(data));
-        }
+        };
+        const saveDashboardData = window.saveDashboardData;
 
-        function loadDashboardData() {
+        window.loadDashboardData = function() {
             const savedStr = localStorage.getItem(dashDataKey);
             if (!savedStr) return;
             try {
@@ -213,8 +221,17 @@
 
                 // 기준일자 요일 자동 계산 초기화
                 if (typeof updateReportWeekday === 'function') updateReportWeekday();
+                if (typeof window.updateLeftPanelTotals === 'function') window.updateLeftPanelTotals();
+                if (typeof window.updateProgressRate === 'function') window.updateProgressRate();
+                document.querySelectorAll('.wind-trigger-container').forEach(trigger => {
+                    const hiddenInput = document.getElementById(trigger.dataset.targetInput);
+                    const triggerText = document.getElementById(trigger.dataset.targetText);
+                    if (hiddenInput && triggerText) triggerText.innerText = hiddenInput.value;
+                });
+                if (typeof window.updateWindArrowSVG === 'function') window.updateWindArrowSVG();
             } catch(e) { console.error('Dashboard Load Error', e); }
-        }
+        };
+        const loadDashboardData = window.loadDashboardData;
 
         // 입력 발생 시마다 저장 이벤트 바인딩
         document.querySelectorAll('[data-save]').forEach(el => {
@@ -311,10 +328,33 @@
             if (alertSelect && typeof changeAlertLevel === 'function') changeAlertLevel(alertSelect.value);
         }
 
-        // --- 신규 동원 현황 카드 로직 ---
-        function formatNumberWithCommas(x) {
-            return x.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        // --- 신규 동원 현황 및 숫자 포맷팅/합산 로직 ---
+        function formatNumberWithCommas(value) {
+            if (value === undefined || value === null || value === '') return '';
+            let cleanVal = String(value).replace(/[^0-9.-]/g, '');
+            let parts = cleanVal.split('.');
+            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            return parts.join('.');
         }
+
+        window.updateLeftPanelTotals = function() {
+            function calcTotal(selector) {
+                let sum = 0;
+                document.querySelectorAll(selector).forEach(el => {
+                    let val = parseInt(el.value.replace(/,/g, ''), 10);
+                    if (!isNaN(val)) sum += val;
+                });
+                return sum;
+            }
+
+            const totalHeli = document.getElementById('total-heli');
+            const totalPerson = document.getElementById('total-personnel');
+            const totalEquip = document.getElementById('total-equip');
+
+            if (totalHeli) totalHeli.innerText = formatNumberWithCommas(String(calcTotal('.heli-calc')));
+            if (totalPerson) totalPerson.innerText = formatNumberWithCommas(String(calcTotal('.person-calc')));
+            if (totalEquip) totalEquip.innerText = formatNumberWithCommas(String(calcTotal('.equip-calc')));
+        };
 
         function handleAutoCalc(e) {
             let el = e.target;
@@ -327,33 +367,16 @@
             let numValue = parseInt(rawStr, 10);
             if (isNaN(numValue)) numValue = 0;
             
-            // 입력창 갱신
             if (el.value !== formatNumberWithCommas(numValue) || el.value === '') {
-                // 커서 맨 뒤로 이동 방지를 위해 조심해야하지만 간단한 구현을 위해 덮어쓰기
-                // 빈 값일때는 0으로 덮어쓰지 않고 놔두기(focus/blur 로직에서 처리)
-                if(e.type === 'input' && rawStr === '0' && el.value === '') {
-                   // do nothing if they are deleting
+                if (e.type === 'input' && rawStr === '0' && el.value === '') {
+                    // 삭제 중일 때는 유지
                 } else {
                     el.value = formatNumberWithCommas(numValue);
                 }
             }
 
-            // 합산
-            if (el.classList.contains('heli-calc')) updateSum('heli-calc', 'total-heli');
-            if (el.classList.contains('person-calc')) updateSum('person-calc', 'total-personnel');
-            if (el.classList.contains('equip-calc')) updateSum('equip-calc', 'total-equip');
-            
+            window.updateLeftPanelTotals();
             if (typeof saveDashboardData === 'function') saveDashboardData();
-        }
-
-        function updateSum(className, totalId) {
-            let sum = 0;
-            document.querySelectorAll('.' + className).forEach(input => {
-                let val = parseInt(input.value.replace(/,/g, ''), 10);
-                if (!isNaN(val)) sum += val;
-            });
-            let totalEl = document.getElementById(totalId);
-            if (totalEl) totalEl.innerText = formatNumberWithCommas(sum);
         }
 
         document.querySelectorAll('.auto-calc').forEach(el => {
@@ -367,24 +390,18 @@
             });
         });
 
-        // 초기 로드 시 합계 갱신
-        window.addEventListener('DOMContentLoaded', () => {
-            setTimeout(() => {
-                // 기존 저장된 데이터를 포맷팅
-                document.querySelectorAll('.auto-calc').forEach(el => {
-                    let num = parseInt(el.value.replace(/,/g, ''), 10) || 0;
-                    el.value = formatNumberWithCommas(num);
-                });
-                updateSum('heli-calc', 'total-heli');
-                updateSum('person-calc', 'total-personnel');
-                updateSum('equip-calc', 'total-equip');
-            }, 500);
+        document.querySelectorAll('.format-number:not(.auto-calc)').forEach(el => {
+            el.addEventListener('input', function() {
+                this.value = formatNumberWithCommas(this.value);
+            });
+            el.addEventListener('blur', function() {
+                this.value = formatNumberWithCommas(this.value);
+            });
         });
 
+// ======== [우측 패널 기능 시작] ======== //
 
-// ======== [동적 우측 패널 기능 시작] ======== //
-
-// 1. 심플 풍향 화살표 (SVG 기반) 회전 로직
+// 1. 심플 풍향 화살표 (SVG 기반) 회전 리스트
 window.windDirectionsList = [
     { name: "북", deg: 0, abbr: "N" }, { name: "북북동", deg: 22.5, abbr: "NNE" }, { name: "북동", deg: 45, abbr: "NE" }, { name: "동북동", deg: 67.5, abbr: "ENE" },
     { name: "동", deg: 90, abbr: "E" }, { name: "동남동", deg: 112.5, abbr: "ESE" }, { name: "남동", deg: 135, abbr: "SE" }, { name: "남남동", deg: 157.5, abbr: "SSE" },
@@ -392,136 +409,7 @@ window.windDirectionsList = [
     { name: "서", deg: 270, abbr: "W" }, { name: "서북서", deg: 292.5, abbr: "WNW" }, { name: "북서", deg: 315, abbr: "NW" }, { name: "북북서", deg: 337.5, abbr: "NNW" }
 ];
 
-window.updateWindArrowSVG = function() {
-    const inputEl = document.getElementById('current-wind-dir');
-    const arrowEl = document.getElementById('current-wind-arrow');
-    if (!inputEl || !arrowEl) return;
-    
-    let text = inputEl.value.trim().toUpperCase();
-    let cleanText = text.replace(/풍/g, '').replace(/\s+/g, '');
-    
-    // '--풍' 등 미지정 값이면 화살표 숨김
-    if (cleanText === '--' || cleanText === '') {
-        arrowEl.style.display = 'none';
-        return;
-    }
-    
-    let degree = null; 
-    let match = window.windDirectionsList.find(d => d.name === cleanText || d.abbr === cleanText);
-    
-    if (match) {
-        degree = match.deg;
-    } else {
-        const sorted = [...window.windDirectionsList].sort((a,b) => b.name.length - a.name.length);
-        for (let k of sorted) {
-            if (cleanText.includes(k.name)) {
-                degree = k.deg;
-                break;
-            }
-        }
-    }
-    
-    if (degree !== null) {
-        // 기상학적 표출 방식(혹은 사용자 시각적 선호도)에 맞춰 화살표 방향 180도 반전
-        degree = (degree + 180) % 360;
-        arrowEl.style.display = '';
-        arrowEl.style.transform = `rotate(${degree}deg)`;
-    } else {
-        arrowEl.style.display = 'none';
-    }
-};
-
-// 2. 동적 범례 생성 로직
-window.updateDynamicLegend = function() {
-    const legendContainer = document.getElementById('dynamic-legend');
-    if (!legendContainer) return;
-    if (!window.map) return;
-
-    const collectedItems = new Set();
-    const itemsData = [];
-
-    window.map.eachLayer(layer => {
-        if (layer.sitData && layer.sitData.props) {
-            const props = layer.sitData.props;
-            let typeKey = '';
-            let renderHtml = '';
-            let category = '기타';
-
-            if (layer.sitData.type === 'icon' && props.iconUrl) {
-                let iconName = props.iconUrl.split('/').pop().replace('.png', '');
-                let displayName = iconName;
-                if(iconName.startsWith('시설-')) { displayName = iconName.replace('시설-', ''); category = '시설'; }
-                else if(iconName.startsWith('헬기-')) { displayName = iconName.replace('헬기-', ''); category = '헬기'; }
-                else if(iconName.startsWith('인력-')) { displayName = iconName.replace('인력-', ''); category = '인력'; }
-                else if(iconName.startsWith('차량-')) { displayName = iconName.replace('차량-', ''); category = '차량'; }
-                
-                typeKey = 'icon_' + iconName;
-                
-                if (!collectedItems.has(typeKey)) {
-                    collectedItems.add(typeKey);
-                    renderHtml = `<div style="display: flex; align-items: center; gap: 6px;"><img src="${props.iconUrl}" style="width: 16px; height: 16px; object-fit: contain;"><span>${displayName}</span></div>`;
-                    itemsData.push({ category, html: renderHtml });
-                }
-            } else if (layer.sitData.type === 'line' || layer.sitData.type === 'polygon' || layer.sitData.type === 'solidLine' || layer.sitData.type === 'dashedLine') {
-                if (props.lineType && props.lineType !== 'none') {
-                    typeKey = 'line_' + props.lineType;
-                    if (!collectedItems.has(typeKey)) {
-                        collectedItems.add(typeKey);
-                        category = '전술선';
-                        
-                        let strokeColor = props.color || '#e74c3c';
-                        let dashArray = props.dashArray || (props.lineType.includes('dash') ? '4' : '0');
-                        let lineHtml = `<svg width="24" height="6" style="display:block;"><line x1="0" y1="3" x2="24" y2="3" stroke="${strokeColor}" stroke-width="3" stroke-dasharray="${dashArray}"></line></svg>`;
-                        
-                        let displayName = '전술선';
-                        if(props.lineType === 'fireLine') displayName = '산불진행선';
-                        else if(props.lineType === 'fireLineDone') displayName = '진화완료선';
-                        else if(props.lineType === 'hose') displayName = '소방호스';
-                        
-                        renderHtml = `<div style="display: flex; align-items: center; gap: 6px;">${lineHtml}<span>${displayName}</span></div>`;
-                        itemsData.push({ category, html: renderHtml });
-                    }
-                }
-            }
-        }
-    });
-
-    const catOrder = { '전술선': 1, '시설': 2, '차량': 3, '인력': 4, '헬기': 5, '기타': 6 };
-    itemsData.sort((a, b) => (catOrder[a.category] || 99) - (catOrder[b.category] || 99));
-
-    if (itemsData.length === 0) {
-        legendContainer.innerHTML = '<div style="color:#94a3b8; width: 100%; text-align: center;">표시된 범례가 없습니다.</div>';
-    } else {
-        legendContainer.innerHTML = itemsData.map(item => item.html).join('');
-    }
-};
-
-setTimeout(() => {
-    const _originalAutoSave = window.autoSaveSitData;
-    window.autoSaveSitData = function() {
-        if(typeof _originalAutoSave === 'function') _originalAutoSave();
-        if(typeof window.updateDynamicLegend === 'function') window.updateDynamicLegend();
-    };
-
-    if (window.map) {
-        window.map.on('layerremove', function(e) {
-            if(e.layer && e.layer.sitData) {
-                setTimeout(() => { if(typeof window.updateDynamicLegend === 'function') window.updateDynamicLegend(); }, 50);
-            }
-        });
-        window.map.on('layeradd', function(e) {
-            if(e.layer && e.layer.sitData) {
-                setTimeout(() => { if(typeof window.updateDynamicLegend === 'function') window.updateDynamicLegend(); }, 50);
-            }
-        });
-        window.updateDynamicLegend();
-        
-        // 캔버스 초기화 로직 (삭제됨)
-    }
-}, 1500);
-// ======== [동적 우측 패널 기능 끝] ======== //
-
-// 3. 진화율 자동 계산 로직
+// 2. 진화율 자동 계산 로직
 window.updateProgressRate = function() {
     const totalEl = document.querySelector('[data-save="r-total"]');
     const doneEl = document.querySelector('[data-save="r-done"]');
@@ -544,7 +432,7 @@ window.updateProgressRate = function() {
         }
         
         if (total > 0) {
-            rate = (done / total) * 100;
+            rate = Math.min(100, Math.max(0, (done / total) * 100));
         }
         
         // 소수점 첫째자리 반올림
@@ -557,6 +445,24 @@ window.updateProgressRate = function() {
     }
 };
 
+// 한글(IME) 조합 중 글자 잘림 방지 너비 제한 헬퍼
+window.trimInputOverflow = function(el, evt) {
+    if (!el) return;
+    if (evt && evt.isComposing) return;
+    while (el.scrollWidth > el.clientWidth + 2 && el.value.length > 0) {
+        el.value = el.value.slice(0, -1);
+    }
+};
+
+document.querySelectorAll('input[type="text"]').forEach(el => {
+    el.addEventListener('compositionend', function() {
+        if (this.getAttribute('oninput') && this.getAttribute('oninput').includes('trimInputOverflow')) {
+            window.trimInputOverflow(this, null);
+            if (typeof saveDashboardData === 'function') saveDashboardData();
+        }
+    });
+});
+
 document.querySelectorAll('.progress-calc').forEach(el => {
     el.addEventListener('input', window.updateProgressRate);
     el.addEventListener('blur', function() {
@@ -568,67 +474,11 @@ document.querySelectorAll('.progress-calc').forEach(el => {
     });
 });
 
-// 천단위 콤마 자동 포맷팅 로직 추가
-function formatNumberWithCommas(value) {
-    if (!value) return '';
-    // 숫자, 소수점, 마이너스 기호 외 제거
-    let cleanVal = value.replace(/[^0-9.-]/g, '');
-    let parts = cleanVal.split('.');
-    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-    return parts.join('.');
-}
-
-document.querySelectorAll('.format-number').forEach(el => {
-    el.addEventListener('input', function() {
-        // 커서 위치 유지를 위해 콤마 개수 변화를 추적하는 방식이 완벽하지만, 간단히 적용
-        this.value = formatNumberWithCommas(this.value);
-    });
-    el.addEventListener('blur', function() {
-        this.value = formatNumberWithCommas(this.value);
-    });
-});
-
-// 좌측 패널(헬기, 인력, 장비) 자동 합계 로직 복구
-window.updateLeftPanelTotals = function() {
-    function calcTotal(selector) {
-        let sum = 0;
-        document.querySelectorAll(selector).forEach(el => {
-            let val = parseInt(el.value.replace(/,/g, ''), 10); // 포맷팅된 콤마 무시
-            if (!isNaN(val)) sum += val;
-        });
-        return sum;
-    }
-
-    const totalHeli = document.getElementById('total-heli');
-    const totalPerson = document.getElementById('total-personnel');
-    const totalEquip = document.getElementById('total-equip');
-
-    if (totalHeli) totalHeli.innerText = formatNumberWithCommas(String(calcTotal('.heli-calc')));
-    if (totalPerson) totalPerson.innerText = formatNumberWithCommas(String(calcTotal('.person-calc')));
-    if (totalEquip) totalEquip.innerText = formatNumberWithCommas(String(calcTotal('.equip-calc')));
-};
-
-document.querySelectorAll('.auto-calc').forEach(el => {
-    el.addEventListener('input', window.updateLeftPanelTotals);
-    el.addEventListener('blur', function() {
-        if (this.value === '') {
-            this.value = '0';
-            window.updateLeftPanelTotals();
-            if (typeof saveDashboardData === 'function') saveDashboardData();
-        }
-    });
-    el.addEventListener('focus', function() {
-        if (this.value === '0') this.value = '';
-    });
-});
-
 window.addEventListener('DOMContentLoaded', () => {
-    // 최초 로드 시 HTML의 기본값에도 콤마 포맷팅을 적용
     document.querySelectorAll('.format-number').forEach(el => {
         if (el.value) el.value = formatNumberWithCommas(el.value);
     });
 
-    // 풍향 입력 필드(드롭다운)에 화살표 연동 및 자동 저장 이벤트 추가
     const currentWindDirInput = document.getElementById('current-wind-dir');
     if (currentWindDirInput) {
         currentWindDirInput.addEventListener('change', function() {
@@ -641,14 +491,8 @@ window.addEventListener('DOMContentLoaded', () => {
         window.updateProgressRate();
         window.updateLeftPanelTotals();
         if (typeof window.updateWindArrowSVG === 'function') window.updateWindArrowSVG();
-    }, 600);
+    }, 300);
 });
-
-
-
-
-
-
 
 // --- 16방위 비주얼 팝오버(Radial Dial) 공용 구현 로직 ---
 function initRadialDial() {
@@ -668,7 +512,6 @@ function initRadialDial() {
             const hiddenInput = document.getElementById(trigger.dataset.targetInput);
             const triggerText = document.getElementById(trigger.dataset.targetText);
             if (hiddenInput && triggerText) {
-                // 초기값 로드
                 triggerText.innerText = hiddenInput.value;
             }
         });
@@ -705,7 +548,6 @@ function initRadialDial() {
             
             document.querySelectorAll('.compass-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            // 센터 십자 하이라이트 해제
             const ctr = document.getElementById('radial-compass-center');
             if (ctr) { ctr.style.background = 'rgba(255,255,255,0.05)'; ctr.style.borderColor = 'rgba(255,255,255,0.2)'; }
             
@@ -720,7 +562,7 @@ function initRadialDial() {
             }
             
             if (window.updateWindArrowSVG) window.updateWindArrowSVG();
-            if (typeof saveAutoData === 'function') saveAutoData();
+            if (typeof saveDashboardData === 'function') saveDashboardData();
             
             closePopover();
         });
@@ -750,7 +592,7 @@ function initRadialDial() {
             }
             
             if (window.updateWindArrowSVG) window.updateWindArrowSVG();
-            if (typeof saveAutoData === 'function') saveAutoData();
+            if (typeof saveDashboardData === 'function') saveDashboardData();
             
             closePopover();
         });
@@ -759,11 +601,9 @@ function initRadialDial() {
     function openPopover(triggerBtn) {
         activeTrigger = triggerBtn;
         
-        // 현재 활성 값에 맞춰 버튼 하이라이트
         const hiddenInput = document.getElementById(activeTrigger.dataset.targetInput);
         const initVal = (hiddenInput ? hiddenInput.value : '--풍').replace(/풍/g, '');
         const centerEl = document.getElementById('radial-compass-center');
-        // 센터 초기화
         if (centerEl) {
             centerEl.style.background = 'rgba(255,255,255,0.05)';
             centerEl.style.borderColor = 'rgba(255,255,255,0.2)';
@@ -772,14 +612,11 @@ function initRadialDial() {
             b.classList.remove('active');
             if (b.innerText.trim() === initVal) b.classList.add('active');
         });
-        // '--' 값이면 가운데 십자 하이라이트
         if (initVal === '--' && centerEl) {
             centerEl.style.background = 'rgba(96, 165, 250, 0.3)';
             centerEl.style.borderColor = '#60a5fa';
         }
 
-        // 팝오버 위치를 클릭한 트리거 근처로 할지, 부모 기준으로 할지 결정
-        // 기존엔 stat-card 부모 기준으로 하단에 표시했으므로 그대로 유지
         popover.style.display = 'block';
         popover.style.opacity = '0';
         popover.style.transform = 'scale(0.95)';
@@ -830,10 +667,9 @@ function initRadialDial() {
 }
 
 // ----------------------------------------------------
-// (4) 화살표 방향 및 텍스트 싱크 (SVG) - 공용화
+// (4) 화살표 방향 및 텍스트 싱크 (SVG) - 기상학적 진행 방향(+180도) 반전 적용
 // ----------------------------------------------------
 window.updateWindArrowSVG = function() {
-    // 모든 트리거에 연결된 화살표 업데이트
     const triggers = document.querySelectorAll('.wind-trigger-container');
     triggers.forEach(trigger => {
         const inputEl = document.getElementById(trigger.dataset.targetInput);
@@ -845,12 +681,12 @@ window.updateWindArrowSVG = function() {
         
         let targetDeg = null;
         
-        if (window.windDirectionsList) {
+        if (window.windDirectionsList && cleanText !== '--' && cleanText !== '') {
             let found = window.windDirectionsList.find(d => 
                 d.name === cleanText || d.abbr === cleanText
             );
             if (found) {
-                targetDeg = found.deg;
+                targetDeg = (found.deg + 180) % 360;
             }
         }
         
@@ -858,7 +694,6 @@ window.updateWindArrowSVG = function() {
             arrowEl.style.display = '';
             arrowEl.style.transform = `rotate(${targetDeg}deg)`;
         } else {
-            // '--풍' 등 매칭 안 되는 값이면 화살표 숨김
             arrowEl.style.display = 'none';
         }
     });

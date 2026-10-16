@@ -174,12 +174,17 @@
         let sitEditingShape = null; // 현재 수정 중인 객체
         let sitEditVertices = L.layerGroup().addTo(map); // 노드(버텍스) 관리 그룹
 
-        function toggleLegend() {
+        window.setLegendOpen = function(open) {
             const box = document.getElementById('legendBox');
             const btn = document.querySelector('.legend-toggle');
-            const isOpen = box.style.display === 'block';
-            box.style.display = isOpen ? 'none' : 'block';
-            if (btn) btn.style.background = isOpen ? '' : '#f59e0b';
+            if (box) box.style.display = open ? 'block' : 'none';
+            if (btn) btn.style.background = open ? '#f59e0b' : '';
+        };
+
+        function toggleLegend() {
+            const box = document.getElementById('legendBox');
+            const isOpen = box && box.style.display === 'block';
+            window.setLegendOpen(!isOpen);
         }
         
         // 상황도 패널 열기/닫기
@@ -380,9 +385,16 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
         }
 
         // 상황도 도구 선택 시 UI 동적 변경
-        function setSitMode(mode) {
+        function setSitMode(mode, keepSameMode) {
             if (sitMode !== mode) {
                 sitProps.text = ''; // 도구 전환 시 텍스트 리셋
+            }
+            if (mode && currentMeasureMode) {
+                const mBtn = document.getElementById('measureBtn');
+                const aBtn = document.getElementById('areaBtn');
+                if (mBtn) { mBtn.classList.remove('active'); mBtn.innerText = "거리 측정"; }
+                if (aBtn) { aBtn.classList.remove('active'); aBtn.innerText = "면적 측정"; }
+                currentMeasureMode = null;
             }
             sitMode = mode;
             sitPoints = [];
@@ -401,7 +413,9 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 document.getElementById('map').classList.add('measuring-mode');
                 map.doubleClickZoom.disable();
             } else {
-                document.getElementById('map').classList.remove('measuring-mode');
+                if (!currentMeasureMode) {
+                    document.getElementById('map').classList.remove('measuring-mode');
+                }
                 document.getElementById('sitConfigPanel').style.display = 'none';
                 map.doubleClickZoom.enable();
                 return;
@@ -429,6 +443,8 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                              </div>`;
                 }
                 html += `<div class="sit-config-row"><span>두께</span> <input type="range" min="1" max="10" step="1" value="${sitProps.weight}" oninput="sitProps.weight=this.value"></div>`;
+                html += `<div style="margin-top: 6px; font-size: 11px; color: #8e44ad; text-align: center; font-weight: bold;">지도 클릭으로 점 추가 (완료: 더블클릭 / 우클릭 / ESC)</div>`;
+                html += `<button id="sitPanelFinishBtn" type="button" onclick="finishSitDraw()" style="display:none; width:100%; margin-top:8px; padding:7px 0; background:#10b981; color:white; border:none; border-radius:6px; font-weight:bold; font-size:12px; cursor:pointer;">✔ 작성 완료 (현재 선 확정)</button>`;
             } else if (mode === 'polygon') {
                 if (!sitProps.shapeType) sitProps.shapeType = 'freeform';
                 const isSolid = sitProps.lineStyle !== 'dashed';
@@ -460,6 +476,9 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 html += `<div class="sit-config-row"><span>투명도</span> <input type="range" min="0" max="1" step="0.1" value="${sitProps.opacity}" oninput="sitProps.opacity=this.value"></div>`;
                 if (sitProps.shapeType !== 'freeform') {
                     html += `<div style="margin-top: 5px; font-size: 11px; color: #8e44ad; text-align: center; font-weight: bold;">지도 클릭 후 마우스를 드래그하여 그립니다.</div>`;
+                } else {
+                    html += `<div style="margin-top: 6px; font-size: 11px; color: #8e44ad; text-align: center; font-weight: bold;">지도 클릭으로 점 추가 (완료: 더블클릭 / 우클릭 / ESC)</div>`;
+                    html += `<button id="sitPanelFinishBtn" type="button" onclick="finishSitDraw()" style="display:none; width:100%; margin-top:8px; padding:7px 0; background:#10b981; color:white; border:none; border-radius:6px; font-weight:bold; font-size:12px; cursor:pointer;">✔ 작성 완료 (현재 도형 확정)</button>`;
                 }
             } else if (mode === 'text') {
                 if (!window.sitTextDefaultsSet) {
@@ -507,6 +526,8 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
             sitPoints = [];
             sitTempShape = null;
             document.getElementById('sitFinishBtn').style.display = 'none';
+            const panelFinishBtn = document.getElementById('sitPanelFinishBtn');
+            if (panelFinishBtn) panelFinishBtn.style.display = 'none';
             if (typeof window.autoSaveSitData === 'function') window.autoSaveSitData();
         }
 
@@ -1090,6 +1111,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 vMarker.on('drag', function(e) {
                     latlngs[idx] = e.target.getLatLng();
                     shape.setLatLngs(type === 'polygon' ? [latlngs] : latlngs);
+                    if (type === 'line') renderLineDecorator(shape, shape.sitData.props.lineType);
                     updateSitEditMeasurement(shape);
                 });
                 
@@ -1106,6 +1128,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                     if (latlngs.length <= (type==='polygon'?3:2)) return; // 최소점 유지
                     latlngs.splice(idx, 1);
                     shape.setLatLngs(type === 'polygon' ? [latlngs] : latlngs);
+                    if (type === 'line') renderLineDecorator(shape, shape.sitData.props.lineType);
                     updateSitEditMeasurement(shape);
                     renderSitVertices(shape); // 갱신
                     if (typeof window.autoSaveSitData === 'function') window.autoSaveSitData();
@@ -1137,6 +1160,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                         latlngs[i + 1] = currentLatLng;
                     }
                     shape.setLatLngs(type === 'polygon' ? [latlngs] : latlngs);
+                    if (type === 'line') renderLineDecorator(shape, shape.sitData.props.lineType);
                     updateSitEditMeasurement(shape);
                 });
 
@@ -1148,6 +1172,17 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 });
             }
         }
+
+        map.on('zoomend', function() {
+            map.eachLayer(layer => {
+                if (layer.sitData && layer.sitData.type === 'line') {
+                    renderLineDecorator(layer, layer.sitData.props.lineType);
+                }
+            });
+            if (sitTempShape && sitMode === 'line') {
+                renderLineDecorator(sitTempShape, sitProps.lineType);
+            }
+        });
 
 
         function toggleMeasure(type) {
@@ -1166,6 +1201,10 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 
                 document.getElementById('map').classList.remove('measuring-mode');
             } else {
+                // 상황도 작성 모드가 켜져 있다면 먼저 해제하여 클릭 이벤트 충돌 방지
+                if (sitMode) {
+                    setSitMode(null);
+                }
                 // 다른 모드로 스위칭 할 때: 이전 모드의 도형은 '그대로 유지'하고 상태만 변경
                 let prevMode = currentMeasureMode;
                 currentMeasureMode = type;
@@ -1305,7 +1344,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                     let txtMarker = L.marker(e.latlng, {
                         icon: createTextIcon(sitProps),
                         draggable: true, // 텍스트 이동 가능
-                        pane: 'situationPane', renderer: window.sitTempRenderer
+                        pane: 'sitTextPane'
                     }).addTo(map);
                     txtMarker.sitData = { type: 'text', props: JSON.parse(JSON.stringify(sitProps)) };
                     bindSitEditEvent(txtMarker);
@@ -1320,7 +1359,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                     let iconMarker = L.marker(e.latlng, {
                         icon: createIconMarker(sitProps),
                         draggable: true, // 아이콘 이동 가능
-                        pane: 'situationPane', renderer: window.sitTempRenderer
+                        pane: 'sitIconPane'
                     }).addTo(map);
                     iconMarker.sitData = { type: 'icon', props: JSON.parse(JSON.stringify(sitProps)) };
                     bindSitEditEvent(iconMarker);
@@ -1330,8 +1369,10 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                 } 
                 // 선, 면 처리
                 else {
+                    if (sitMode === 'polygon' && sitProps.shapeType !== 'freeform') return; // Handled by mouse events
                     sitPoints.push(e.latlng);
                     let styleObj = { color: sitProps.color, weight: sitProps.weight, pane: 'sitLinePane', renderer: window.sitLineRenderer };
+                    const panelFinishBtn = document.getElementById('sitPanelFinishBtn');
                     
                     if (sitMode === 'line') {
                         let styleObj = getLineStyleObj(sitProps.lineType, sitProps.color, sitProps.weight, sitProps.lineStyle);
@@ -1342,14 +1383,17 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
                         if (sitPoints.length > 1) {
                             sitTempShape = L.polyline(sitPoints, styleObj).addTo(map);
                             renderLineDecorator(sitTempShape, sitProps.lineType);
+                            if (panelFinishBtn) panelFinishBtn.style.display = 'block';
                         }
                     } else if (sitMode === 'polygon') {
-                        if (sitProps.shapeType !== 'freeform') return; // Handled by mouse events
                         styleObj.fillOpacity = sitProps.opacity;
                         styleObj.dashArray = sitProps.lineStyle === 'dashed' ? '10, 10' : '';
                         styleObj.pane = 'sitPolygonPane';
                         if (sitTempShape) map.removeLayer(sitTempShape);
-                        if (sitPoints.length > 2) sitTempShape = L.polygon(sitPoints, styleObj).addTo(map);
+                        if (sitPoints.length > 2) {
+                            sitTempShape = L.polygon(sitPoints, styleObj).addTo(map);
+                            if (panelFinishBtn) panelFinishBtn.style.display = 'block';
+                        }
                     }
                 }
 
@@ -1414,7 +1458,7 @@ function renderIconSelectorHtml(currentIcon, isEditMode) {
             }
 
             orderedIds.forEach(id => {
-                if (!layers[id]) return;
+                if (!layers[id] || !map.hasLayer(layers[id].layer)) return;
                 const layer = layers[id].layer;
                 
                 // TIF (GeoRasterLayer) 등 eachLayer가 없는 레이어는 건너뛰기

@@ -10,8 +10,7 @@
     <script src="lib/Sortable.min.js"></script>
     <script src="lib/turf.min.js"></script>
     <script src="lib/localforage.min.js"></script>
-    <script src="lib/html-to-image.min.js"></script>
-    <link rel="stylesheet" href="index.css?v=2" />
+    <link rel="stylesheet" href="index.css?v=3" />
 </head>
 <body>
     <!-- 캡처 로딩 오버레이 -->
@@ -127,8 +126,8 @@
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px; vertical-align: middle; margin-top: -3px;"><polyline points="20 6 9 17 4 12"></polyline></svg>본부장
                             </div>
                             <div style="display: flex; flex-direction: column; flex: 1; gap: 2px;">
-                                <input type="text" class="val-text-input" data-save="cmd-1-role" value="" placeholder="소속/직책" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
-                                <input type="text" class="val-text-input" data-save="cmd-1-name" value="" placeholder="이름" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
+                                <input type="text" class="val-text-input" data-save="cmd-1-role" value="" placeholder="소속/직책" oninput="window.trimInputOverflow(this, event)" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
+                                <input type="text" class="val-text-input" data-save="cmd-1-name" value="" placeholder="이름" oninput="window.trimInputOverflow(this, event)" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
                             </div>
                         </div>
                         <div class="stat-item" style="align-items: flex-start; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid rgba(0,0,0,0.1);">
@@ -136,8 +135,8 @@
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px; vertical-align: middle; margin-top: -3px;"><polyline points="20 6 9 17 4 12"></polyline></svg>보좌
                             </div>
                             <div style="display: flex; flex-direction: column; flex: 1; gap: 2px;">
-                                <input type="text" class="val-text-input" data-save="cmd-2-role" value="" placeholder="소속/직책" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
-                                <input type="text" class="val-text-input" data-save="cmd-2-name" value="" placeholder="이름" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
+                                <input type="text" class="val-text-input" data-save="cmd-2-role" value="" placeholder="소속/직책" oninput="window.trimInputOverflow(this, event)" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
+                                <input type="text" class="val-text-input" data-save="cmd-2-name" value="" placeholder="이름" oninput="window.trimInputOverflow(this, event)" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
                             </div>
                         </div>
                         <div class="stat-item" style="align-items: flex-start; margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid rgba(0,0,0,0.1);">
@@ -145,8 +144,8 @@
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px; vertical-align: middle; margin-top: -3px;"><polyline points="20 6 9 17 4 12"></polyline></svg>산림청
                             </div>
                             <div style="display: flex; flex-direction: column; flex: 1; gap: 2px;">
-                                <input type="text" class="val-text-input" data-save="cmd-3-role" value="" placeholder="소속/직책" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
-                                <input type="text" class="val-text-input" data-save="cmd-3-name" value="" placeholder="이름" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
+                                <input type="text" class="val-text-input" data-save="cmd-3-role" value="" placeholder="소속/직책" oninput="window.trimInputOverflow(this, event)" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
+                                <input type="text" class="val-text-input" data-save="cmd-3-name" value="" placeholder="이름" oninput="window.trimInputOverflow(this, event)" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
                             </div>
                         </div>
                         <div class="stat-item" style="align-items: flex-start; margin-bottom: 6px;">
@@ -154,8 +153,8 @@
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px; vertical-align: middle; margin-top: -3px;"><polyline points="20 6 9 17 4 12"></polyline></svg>지휘본부
                             </div>
                             <div style="display: flex; flex-direction: column; flex: 1; gap: 2px;">
-                                <input type="text" class="val-text-input" data-save="cmd-4-role" value="" placeholder="소속/직책" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
-                                <input type="text" class="val-text-input" data-save="cmd-4-name" value="" placeholder="이름" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
+                                <input type="text" class="val-text-input" data-save="cmd-4-role" value="" placeholder="소속/직책" oninput="window.trimInputOverflow(this, event)" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
+                                <input type="text" class="val-text-input" data-save="cmd-4-name" value="" placeholder="이름" oninput="window.trimInputOverflow(this, event)" style="margin-left: 0; text-align: left; padding-left: 6px; font-size: 15px; padding-top: 3px; padding-bottom: 3px;">
                             </div>
                         </div>
                     </div>
@@ -183,42 +182,42 @@
                     <div class="stat-header">
                         <div class="title">진화율</div>
                         <div class="total-group">
-                            <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" readonly class="val-text-input total-num" data-save="progress-rate" value="0.0" style="width: 85px; text-align: right; color: #f1c40f; font-weight: 900; font-size: 32px; padding: 0; outline: none; cursor: default; background: transparent; border: none; margin-right: 6px;">
+                            <input type="text" oninput="window.trimInputOverflow(this, event)" readonly class="val-text-input total-num" data-save="progress-rate" value="0.0" style="width: 85px; text-align: right; color: #f1c40f; font-weight: 900; font-size: 32px; padding: 0; outline: none; cursor: default; background: transparent; border: none; margin-right: 6px;">
                             <span class="unit">%</span>
                         </div>
                     </div>
                     <div class="stat-body stat-grid-1" style="gap: 6px;">
                         <div class="stat-item" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px; font-size: 20px;">
                             <div class="label" style="width: 125px;">발생원인</div>
-                            <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input" data-save="r-cause" value="미상" style="flex: 1; text-align: right; font-size: 20px;">
+                            <input type="text" oninput="window.trimInputOverflow(this, event)" class="val-text-input" data-save="r-cause" value="미상" style="flex: 1; text-align: right; font-size: 20px;">
                             <span style="background: #4ade80; color: #064e3b; border-radius: 12px; padding: 2px 8px; font-size: 13px; margin-left: 8px; font-weight: 900; letter-spacing: 1px; box-shadow: 0 0 5px rgba(74,222,128,0.5);">추정</span>
                         </div>
                         <div class="stat-item" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px; font-size: 20px;">
                             <div class="label" style="width: 125px;">산불영향구역</div>
-                            <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input format-number" data-save="r-area" value="0.0" style="flex: 1; text-align: right; color: #ef4444; font-weight: bold; font-size: 20px;">
+                            <input type="text" oninput="window.trimInputOverflow(this, event)" class="val-text-input format-number" data-save="r-area" value="0.0" style="flex: 1; text-align: right; color: #ef4444; font-weight: bold; font-size: 20px;">
                             <span style="margin-left: 4px; font-size: 14px;">ha</span>
                             <span style="background: #4ade80; color: #064e3b; border-radius: 12px; padding: 2px 8px; font-size: 13px; margin-left: 8px; font-weight: 900; letter-spacing: 1px; box-shadow: 0 0 5px rgba(74,222,128,0.5);">추정</span>
                         </div>
                         <div class="stat-item" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px; font-size: 20px;">
                             <div class="label" style="width: 125px;">잔여화선</div>
-                            <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" readonly class="val-text-input format-number" data-save="r-line" value="0.0" style="flex: 1; text-align: right; color: #ef4444; font-weight: bold; font-size: 20px; outline: none; cursor: default;">
+                            <input type="text" oninput="window.trimInputOverflow(this, event)" readonly class="val-text-input format-number" data-save="r-line" value="0.0" style="flex: 1; text-align: right; color: #ef4444; font-weight: bold; font-size: 20px; outline: none; cursor: default;">
                             <span style="margin-left: 4px; font-size: 14px;">km</span>
                             <span style="background: #4ade80; color: #064e3b; border-radius: 12px; padding: 2px 8px; font-size: 13px; margin-left: 8px; font-weight: 900; letter-spacing: 1px; box-shadow: 0 0 5px rgba(74,222,128,0.5);">추정</span>
                         </div>
                         <div class="stat-item" style="justify-content: flex-end; font-size: 14px; color: #94a3b8; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px;">
-                            [전체] <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input progress-calc format-number" data-save="r-total" value="0.0" style="width: 55px; text-align: right; margin: 0 2px; font-size: 15px; padding: 0;"> km 
+                            [전체] <input type="text" oninput="window.trimInputOverflow(this, event)" class="val-text-input progress-calc format-number" data-save="r-total" value="0.0" style="width: 55px; text-align: right; margin: 0 2px; font-size: 15px; padding: 0;"> km 
                             <span style="margin: 0 6px;">|</span>
-                            [완료] <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input progress-calc format-number" data-save="r-done" value="0.0" style="width: 55px; text-align: right; margin: 0 2px; font-size: 15px; padding: 0;"> km
+                            [완료] <input type="text" oninput="window.trimInputOverflow(this, event)" class="val-text-input progress-calc format-number" data-save="r-done" value="0.0" style="width: 55px; text-align: right; margin: 0 2px; font-size: 15px; padding: 0;"> km
                         </div>
                         <div class="stat-item" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px; font-size: 20px;">
                             <div class="label" style="width: 125px;">주민대피</div>
-                            <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input format-number" data-save="r-evac" value="0" style="flex: 1; text-align: right; color: #ef4444; font-size: 20px;">
+                            <input type="text" oninput="window.trimInputOverflow(this, event)" class="val-text-input format-number" data-save="r-evac" value="0" style="flex: 1; text-align: right; color: #ef4444; font-size: 20px;">
                             <span style="margin-left: 4px; font-size: 14px;">명</span>
                         </div>
                         <div class="stat-item" style="font-size: 18px;">
                             <div class="label" style="width: 115px;">인명/시설피해</div>
                             <div style="flex: 1; display: flex; justify-content: flex-end; align-items: center;">
-                                <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input format-number" data-save="r-dmg-human" value="0" style="width: 60px; min-width: 0; flex-shrink: 0; text-align: right; color: #ef4444; font-size: 17px; padding: 0; box-sizing: border-box; border: none; background: transparent; outline: none;">
+                                <input type="text" oninput="window.trimInputOverflow(this, event)" class="val-text-input format-number" data-save="r-dmg-human" value="0" style="width: 60px; min-width: 0; flex-shrink: 0; text-align: right; color: #ef4444; font-size: 17px; padding: 0; box-sizing: border-box; border: none; background: transparent; outline: none;">
                                 <span style="margin-left: 2px; font-size: 13px; margin-right: 6px;">명</span>
                                 <span style="margin-right: 6px; color: rgba(255,255,255,0.3);">/</span>
                                 <input type="text" maxlength="6" class="val-text-input format-number" data-save="r-dmg-facil" value="0" style="width: 60px; min-width: 0; flex-shrink: 0; text-align: right; color: #ef4444; font-size: 17px; padding: 0; box-sizing: border-box; border: none; background: transparent; outline: none;">
@@ -258,13 +257,13 @@
 
                                 <div style="display: flex; align-items: center; width: 100%; margin-bottom: 3px; font-size: 16px; font-weight: bold;">
                                     <span style="width: 65px; color: #000000;">평균풍속</span>
-                                    <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input format-number" data-save="wind-spd" value="0.0" style="width: 42px; font-size: 16px; text-align: right; color: #ef4444; margin-left: auto; border: none; background: transparent; outline: none; padding: 0;">
+                                    <input type="text" oninput="window.trimInputOverflow(this, event)" class="val-text-input format-number" data-save="wind-spd" value="0.0" style="width: 42px; font-size: 16px; text-align: right; color: #ef4444; margin-left: auto; border: none; background: transparent; outline: none; padding: 0;">
                                     <span style="margin-left: 4px; color: #3b82f6;">m/s</span>
                                 </div>
 
                                 <div style="display: flex; align-items: center; width: 100%; font-size: 16px; font-weight: bold;">
                                     <span style="width: 65px; color: #000000;">순간풍속</span>
-                                    <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input format-number" data-save="wind-max" value="0.0" style="width: 42px; font-size: 16px; text-align: right; color: #ef4444; margin-left: auto; border: none; background: transparent; outline: none; padding: 0;">
+                                    <input type="text" oninput="window.trimInputOverflow(this, event)" class="val-text-input format-number" data-save="wind-max" value="0.0" style="width: 42px; font-size: 16px; text-align: right; color: #ef4444; margin-left: auto; border: none; background: transparent; outline: none; padding: 0;">
                                     <span style="margin-left: 4px; color: #3b82f6;">m/s</span>
                                 </div>
                             </div>
@@ -278,13 +277,13 @@
                             <div style="margin-bottom: 12px;">
                                 <!-- 시간 입력부 -->
                                 <div style="display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; color: #0000ff; margin-bottom: 6px;">
-                                    <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" maxlength="2" class="time-part-input" data-save="fcast1-time-h1" value="00">
+                                    <input type="text" oninput="window.trimInputOverflow(this, event)" maxlength="2" class="time-part-input" data-save="fcast1-time-h1" value="00">
                                     <span style="margin: 0 2px;">:</span>
-                                    <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" maxlength="2" class="time-part-input" data-save="fcast1-time-m1" value="00">
+                                    <input type="text" oninput="window.trimInputOverflow(this, event)" maxlength="2" class="time-part-input" data-save="fcast1-time-m1" value="00">
                                     <span style="margin: 0 4px;">~</span>
-                                    <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" maxlength="2" class="time-part-input" data-save="fcast1-time-h2" value="00">
+                                    <input type="text" oninput="window.trimInputOverflow(this, event)" maxlength="2" class="time-part-input" data-save="fcast1-time-h2" value="00">
                                     <span style="margin: 0 2px;">:</span>
-                                    <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" maxlength="2" class="time-part-input" data-save="fcast1-time-m2" value="00">
+                                    <input type="text" oninput="window.trimInputOverflow(this, event)" maxlength="2" class="time-part-input" data-save="fcast1-time-m2" value="00">
                                 </div>
                                 
                                 <!-- 풍향/풍속 정보부 -->
@@ -305,7 +304,7 @@
                                         <input type="hidden" id="fcast-wind-dir-1" data-save="fcast1-wind-dir" value="--풍">
                                         <!-- 풍속 입력 -->
                                         <div style="display: flex; align-items: center; margin-top: 4px;">
-                                            <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input format-number" data-save="fcast1-wind-spd" value="0.0" style="width: 35px; text-align: right; color: #000000; font-size: 13px; font-weight: bold; border: none; background: transparent; outline: none; padding: 0;">
+                                            <input type="text" oninput="window.trimInputOverflow(this, event)" class="val-text-input format-number" data-save="fcast1-wind-spd" value="0.0" style="width: 35px; text-align: right; color: #000000; font-size: 13px; font-weight: bold; border: none; background: transparent; outline: none; padding: 0;">
                                             <span style="margin-left: 4px; color: #000000; font-size: 13px; font-weight: bold;">m/s</span>
                                         </div>
                                     </div>
@@ -316,13 +315,13 @@
                             <div>
                                 <!-- 시간 입력부 -->
                                 <div style="display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; color: #0000ff; margin-bottom: 6px;">
-                                    <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" maxlength="2" class="time-part-input" data-save="fcast2-time-h1" value="00">
+                                    <input type="text" oninput="window.trimInputOverflow(this, event)" maxlength="2" class="time-part-input" data-save="fcast2-time-h1" value="00">
                                     <span style="margin: 0 2px;">:</span>
-                                    <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" maxlength="2" class="time-part-input" data-save="fcast2-time-m1" value="00">
+                                    <input type="text" oninput="window.trimInputOverflow(this, event)" maxlength="2" class="time-part-input" data-save="fcast2-time-m1" value="00">
                                     <span style="margin: 0 4px;">~</span>
-                                    <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" maxlength="2" class="time-part-input" data-save="fcast2-time-h2" value="00">
+                                    <input type="text" oninput="window.trimInputOverflow(this, event)" maxlength="2" class="time-part-input" data-save="fcast2-time-h2" value="00">
                                     <span style="margin: 0 2px;">:</span>
-                                    <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" maxlength="2" class="time-part-input" data-save="fcast2-time-m2" value="00">
+                                    <input type="text" oninput="window.trimInputOverflow(this, event)" maxlength="2" class="time-part-input" data-save="fcast2-time-m2" value="00">
                                 </div>
                                 
                                 <!-- 풍향/풍속 정보부 -->
@@ -343,7 +342,7 @@
                                         <input type="hidden" id="fcast-wind-dir-2" data-save="fcast2-wind-dir" value="--풍">
                                         <!-- 풍속 입력 -->
                                         <div style="display: flex; align-items: center; margin-top: 4px;">
-                                            <input type="text" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" class="val-text-input format-number" data-save="fcast2-wind-spd" value="0.0" style="width: 35px; text-align: right; color: #000000; font-size: 13px; font-weight: bold; border: none; background: transparent; outline: none; padding: 0;">
+                                            <input type="text" oninput="window.trimInputOverflow(this, event)" class="val-text-input format-number" data-save="fcast2-wind-spd" value="0.0" style="width: 35px; text-align: right; color: #000000; font-size: 13px; font-weight: bold; border: none; background: transparent; outline: none; padding: 0;">
                                             <span style="margin-left: 4px; color: #000000; font-size: 13px; font-weight: bold;">m/s</span>
                                         </div>
                                     </div>
@@ -371,23 +370,23 @@
                     <div class="stat-body" style="padding: 4px; flex: 1; display: flex; flex-direction: column; gap: 2px;">
                         <div style="display: flex; align-items: center; flex: 1; border-bottom: 1px solid rgba(0,0,0,0.1);">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin: 0 6px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
-                            <input type="text" class="val-text-input" data-save="key-facil-1" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="flex: 1; height: 100%; border: none; background: transparent; font-size: 16px; color: #000000; outline: none; padding: 0;">
+                            <input type="text" class="val-text-input" data-save="key-facil-1" oninput="window.trimInputOverflow(this, event)" style="flex: 1; height: 100%; border: none; background: transparent; font-size: 16px; color: #000000; outline: none; padding: 0;">
                         </div>
                         <div style="display: flex; align-items: center; flex: 1; border-bottom: 1px solid rgba(0,0,0,0.1);">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin: 0 6px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
-                            <input type="text" class="val-text-input" data-save="key-facil-2" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="flex: 1; height: 100%; border: none; background: transparent; font-size: 16px; color: #000000; outline: none; padding: 0;">
+                            <input type="text" class="val-text-input" data-save="key-facil-2" oninput="window.trimInputOverflow(this, event)" style="flex: 1; height: 100%; border: none; background: transparent; font-size: 16px; color: #000000; outline: none; padding: 0;">
                         </div>
                         <div style="display: flex; align-items: center; flex: 1; border-bottom: 1px solid rgba(0,0,0,0.1);">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin: 0 6px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
-                            <input type="text" class="val-text-input" data-save="key-facil-3" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="flex: 1; height: 100%; border: none; background: transparent; font-size: 16px; color: #000000; outline: none; padding: 0;">
+                            <input type="text" class="val-text-input" data-save="key-facil-3" oninput="window.trimInputOverflow(this, event)" style="flex: 1; height: 100%; border: none; background: transparent; font-size: 16px; color: #000000; outline: none; padding: 0;">
                         </div>
                         <div style="display: flex; align-items: center; flex: 1; border-bottom: 1px solid rgba(0,0,0,0.1);">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin: 0 6px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
-                            <input type="text" class="val-text-input" data-save="key-facil-4" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="flex: 1; height: 100%; border: none; background: transparent; font-size: 16px; color: #000000; outline: none; padding: 0;">
+                            <input type="text" class="val-text-input" data-save="key-facil-4" oninput="window.trimInputOverflow(this, event)" style="flex: 1; height: 100%; border: none; background: transparent; font-size: 16px; color: #000000; outline: none; padding: 0;">
                         </div>
                         <div style="display: flex; align-items: center; flex: 1;">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin: 0 6px;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
-                            <input type="text" class="val-text-input" data-save="key-facil-5" oninput="while(this.scrollWidth > this.clientWidth + 2 && this.value.length > 0) { this.value = this.value.slice(0, -1); }" style="flex: 1; height: 100%; border: none; background: transparent; font-size: 16px; color: #000000; outline: none; padding: 0;">
+                            <input type="text" class="val-text-input" data-save="key-facil-5" oninput="window.trimInputOverflow(this, event)" style="flex: 1; height: 100%; border: none; background: transparent; font-size: 16px; color: #000000; outline: none; padding: 0;">
                         </div>
                     </div>
                 </div>
@@ -593,10 +592,10 @@
         <div id="sitBox" class="panel-box" style="width: 260px; margin-top: 0px;">
             <div style="font-size: 13px; font-weight: bold; margin-bottom: 5px;">도구 선택</div>
             <div class="sit-toolbar">
-                <button class="sit-tool-btn" id="tool-icon" onclick="setSitMode('icon')">아이콘</button>
-                <button class="sit-tool-btn" id="tool-line" onclick="setSitMode('line')">선</button>
-                <button class="sit-tool-btn" id="tool-polygon" onclick="setSitMode('polygon')">도형</button>
-                <button class="sit-tool-btn" id="tool-text" onclick="setSitMode('text')">텍스트</button>
+                <button class="sit-tool-btn" id="tool-icon" onclick="setSitMode(sitMode === 'icon' ? null : 'icon')">아이콘</button>
+                <button class="sit-tool-btn" id="tool-line" onclick="setSitMode(sitMode === 'line' ? null : 'line')">선</button>
+                <button class="sit-tool-btn" id="tool-polygon" onclick="setSitMode(sitMode === 'polygon' ? null : 'polygon')">도형</button>
+                <button class="sit-tool-btn" id="tool-text" onclick="setSitMode(sitMode === 'text' ? null : 'text')">텍스트</button>
             </div>
             <div id="sitConfigPanel" style="margin-top: 15px; border-top: 1px solid var(--border); padding-top: 12px; display: none;">
                 <!-- 동적 속성 설정 UI가 여기에 들어갑니다 -->
@@ -606,22 +605,23 @@
                 <div style="display: flex; gap: 6px; width: 100%;">
                     <button class="sit-manage-btn save" style="flex: 1; padding: 8px 0; font-size: 12px;" onclick="exportSituationFile()">💾 저장</button>
                     <button class="sit-manage-btn load" style="flex: 1; padding: 8px 0; font-size: 12px;" onclick="document.getElementById('importSitFile').click()">📂 열기</button>
-                    <button class="sit-manage-btn clear" style="flex: 1; padding: 8px 0; font-size: 12px;" onclick="clearSitData()">🧹 지우기</button>
+                    <button class="sit-manage-btn clear" style="flex: 1; padding: 8px 0; font-size: 12px;" onclick="clearSitData()" title="지도 위의 모든 작도 객체를 일괄 초기화합니다">🧹 전체초기화</button>
                 </div>
-                <div style="font-size: 13px; font-weight: 700; color: var(--text-secondary); margin-top: 12px; line-height: 1.6;">
-                    <div style="display: flex; align-items: center; gap: 5px; margin-bottom: 4px;">
-                        <span style="color: #6366f1; font-weight: bold; font-size: 15px;">✔</span> 지도 위에 작도한 상황도만 저장됩니다.
+                <button id="sitUndoClearBtn" type="button" onclick="undoClearSitData()" style="display: none; width: 100%; margin-top: 6px; padding: 6px 0; background: #f59e0b; color: white; border: none; border-radius: 6px; font-weight: bold; font-size: 12px; cursor: pointer;">↩️ 방금 초기화한 상황도 복구 (되돌리기)</button>
+                <div style="font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-top: 10px; line-height: 1.5;">
+                    <div style="display: flex; align-items: flex-start; gap: 5px; margin-bottom: 3px;">
+                        <span style="color: #ef4444; font-weight: bold;">💡</span> <span><b>개별 삭제:</b> 도구 해제 후 지도 위 객체를 클릭 → [객체 삭제] 또는 Delete키</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 5px;">
-                        <span style="color: #ef4444; font-weight: bold; font-size: 15px;">✖</span> 패널 내용은 저장되지 않습니다.
+                    <div style="display: flex; align-items: flex-start; gap: 5px;">
+                        <span style="color: #6366f1; font-weight: bold;">✔</span> <span>지도 위 작도 객체와 패널 입력 내용이 함께 저장됩니다.</span>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- 상황도 작성 완료 플로팅 버튼 (마우스 클릭 주변 표시용) -->
-    <button id="sitFinishBtn" style="position: absolute; display: none; z-index: 1005; background: #e74c3c; color: white; border: 2px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5); padding: 5px 10px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 12px;" onclick="finishSitDraw()">작성 완료</button>
+    <!-- 상황도 작성 완료 플로팅 버튼 (미사용 호환 유지) -->
+    <button id="sitFinishBtn" style="position: absolute; display: none; z-index: 1005;" onclick="finishSitDraw()">작성 완료</button>
 
 
     <div id="legendContainer">
@@ -668,10 +668,10 @@
     <script src="lib/proj4.js"></script>
     <script src="lib/georaster.browser.bundle.min.js"></script>
     <script src="lib/georaster-layer-for-leaflet.min.js"></script>
-    <script src="map_drawing.js?v=9"></script>
-    <script src="layer_logic.js"></script>
-    <script src="lora_tracker.js?v=4"></script>
-    <script src="app_logic.js?v=4"></script>
-    <script src="init_logic.js?v=4"></script>
+    <script src="map_drawing.js?v=14"></script>
+    <script src="layer_logic.js?v=9"></script>
+    <script src="lora_tracker.js?v=7"></script>
+    <script src="app_logic.js?v=8"></script>
+    <script src="init_logic.js?v=8"></script>
 </body>
 </html>

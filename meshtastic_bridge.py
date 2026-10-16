@@ -440,7 +440,7 @@ async def main():
     else:
         logger.info("No active COM Ports found.")
     
-    # Parse CLI Arguments
+    # Parse CLI Arguments safely (ignore unknown PyInstaller flags)
     parser = argparse.ArgumentParser(description="Meshtastic WebSocket Bridge Daemon")
     parser.add_argument(
         "--port",
@@ -448,37 +448,24 @@ async def main():
         default=None,
         help="Serial port of the local Meshtastic device (e.g. COM3 or /dev/ttyUSB0). Default: Auto-detect"
     )
-    args = parser.parse_args()
+    args, _ = parser.parse_known_args()
     
     if args.port:
         current_port = args.port
         
     # Initialize Meshtastic connection manager (do NOT start automatically)
     bridge = MeshtasticBridge(port=args.port)
-    
-    # 🌐 HTTP Web Server 백그라운드 구동 (자식 프로세스로 관리)
-    # Disabled: main_app.py now handles the HTTP server natively.
-    http_process = None
-
-    # 자가 소멸용 상태 제어 변수들
     shutdown_event = asyncio.Event()
-    shutdown_timer_task = None
 
-    async def auto_shutdown_timer():
-        # Auto shutdown is disabled because meshtastic_bridge is now a module
-        # running inside main_app.py, which manages its own lifecycle.
-        pass
-
-    def reset_shutdown_timer():
-        nonlocal shutdown_timer_task
-        if shutdown_timer_task:
-            shutdown_timer_task.cancel()
-            shutdown_timer_task = None
+    async def check_all_clients_closed():
+        await asyncio.sleep(0.8)
+        if len(connected_clients) == 0:
+            logger.info("All browser WebSocket connections closed. Exiting application...")
+            os._exit(0)
 
     # WebSocket client handler
     async def ws_handler(websocket):
         logger.info(f"WebSocket client connected from {websocket.remote_address}")
-        reset_shutdown_timer()  # 클라이언트가 왔으므로 타이머 취소
         connected_clients.add(websocket)
         try:
             # Send hardware status first
@@ -500,34 +487,32 @@ async def main():
                     elif action == "stop_monitor":
                         logger.info("Client requested to stop monitor.")
                         bridge.stop()
+                    elif action == "shutdown":
+                        logger.info("Client requested application shutdown.")
+                        os._exit(0)
                 except Exception as e:
                     logger.error(f"Error parsing client message: {e}")
         except websockets.exceptions.ConnectionClosed as e:
             logger.info(f"WebSocket client disconnected: {websocket.remote_address} (code: {e.code})")
+            if e.code == 4000:
+                os._exit(0)
         except Exception as e:
             logger.error(f"Error in websocket handler: {e}")
         finally:
-            connected_clients.remove(websocket)
+            connected_clients.discard(websocket)
             logger.info(f"WebSocket client removed. Active clients: {len(connected_clients)}")
-            # 남은 클라이언트가 없으면 30초 카운트다운 시작
-            if not connected_clients:
-                nonlocal shutdown_timer_task
-                shutdown_timer_task = asyncio.create_task(auto_shutdown_timer())
+            if len(connected_clients) == 0:
+                asyncio.create_task(check_all_clients_closed())
 
     # Start WebSocket Server
     logger.info("Starting WebSocket server on ws://localhost:8765...")
-    
-    # 초기 실행 시 클라이언트가 없는 상태이므로 30초 대기 타이머를 즉시 시작
-    shutdown_timer_task = asyncio.create_task(auto_shutdown_timer())
 
-    async with websockets.serve(ws_handler, "localhost", 8765) as server:
+    async with websockets.serve(ws_handler, "localhost", 8765):
         try:
-            # shutdown_event가 set될 때까지 비동기 대기
             await shutdown_event.wait()
         except asyncio.CancelledError:
             logger.info("Main loop cancelled, shutting down...")
         finally:
-            # Graceful cleanup
             logger.info("Cleaning up resources...")
             bridge.running = False
             if bridge.connect_task:
@@ -538,20 +523,6 @@ async def main():
                     logger.info("Meshtastic serial interface closed successfully.")
                 except Exception as e:
                     logger.error(f"Error closing Meshtastic interface: {e}")
-            
-            # 🌐 HTTP Web Server 자식 프로세스 강제 파괴
-            if http_process:
-                try:
-                    http_process.terminate()
-                    http_process.wait(timeout=2)
-                    logger.info("HTTP Web Server child process terminated successfully.")
-                except Exception as e:
-                    logger.error(f"Error terminating HTTP Web Server: {e}")
-                    try:
-                        http_process.kill()
-                    except:
-                        pass
-            
             logger.info("WebSocket server shutdown complete.")
 
 if __name__ == "__main__":

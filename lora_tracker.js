@@ -1333,37 +1333,6 @@
 
 
 
-    window.addEventListener('load', () => {
-        try {
-            window.moveTo(0, 0);
-            window.resizeTo(screen.availWidth, screen.availHeight);
-        } catch(e) {}
-
-        let savedMap = localStorage.getItem('gps_sit_data');
-        let savedDash = localStorage.getItem('dash_auto_save_data');
-        let hasMap = savedMap && savedMap !== '[]';
-        let hasDash = savedDash && savedDash.length > 5 && savedDash !== '{}';
-        
-        // 팝업은 항상 띄우되, 저장된 데이터가 전혀 없으면 불러오기 버튼만 비활성화
-        if (!hasMap && !hasDash) {
-            const btn = document.getElementById('btnLoadPrevious');
-            if(btn) {
-                btn.disabled = true;
-                btn.innerText = "🟠 이전 작업 이어서 하기 (저장된 데이터 없음)";
-                btn.style.background = "#bdc3c7";
-                btn.style.cursor = "not-allowed";
-            }
-        } else if (!hasMap && hasDash) {
-            // 지도에 그린 객체(상황도)는 없고, 패널(대시보드) 텍스트 데이터만 있는 경우
-            // 이어서 하기를 허용해야 대시보드 데이터를 살릴 수 있으므로 활성화 상태 유지!
-            const btn = document.getElementById('btnLoadPrevious');
-            if(btn) {
-                // 버튼 텍스트만 살짝 변경해서 사용자에게 알려줌
-                btn.innerText = "🟠 대시보드 이어서 하기 (상황도 객체 없음)";
-            }
-        }
-    });
-
     if (document.readyState === 'complete') {
         init();
     } else {
