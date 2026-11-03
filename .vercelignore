@@ -1,7 +1,7 @@
 # Python & Local batch scripts
 *.py
 *.bat
-requirements.txt
+requirements-local.txt
 __pycache__/
 
 # Local test & debug data
