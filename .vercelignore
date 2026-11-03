@@ -1,0 +1,24 @@
+# Python & Local batch scripts
+*.py
+*.bat
+requirements.txt
+__pycache__/
+
+# Local test & debug data
+테스트용 자료/
+scratch/
+
+# Desktop & Electron specific files
+main_electron.js
+*.spec
+
+# Backups & local dev files
+*.bak
+*_backup.html
+test_syntax.html
+init_logic_check.txt
+*.md
+
+# Build outputs
+dist/
+build/
